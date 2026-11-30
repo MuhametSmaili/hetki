@@ -33,8 +33,11 @@ func TestNativeStatusInventoryAndCaptureRegions(t *testing.T) {
 		`printf '\033[2J\033[1;1HTOP\033[30;1HBOTTOM'; exec cat`)
 	require.NoError(t, err)
 	waitForNativeScreen(t, ctx, b, pane, "BOTTOM")
-	_, err = b.client.Run(ctx, "new-session", "-d", "-s", "linked", "sleep 60", ";", "link-window", "-s", session+":0", "-t", "linked:")
+	waitForNativeCommand(t, ctx, b, pane, "cat")
+	peer, err := b.client.Run(ctx, "new-session", "-d", "-s", "linked", "-P", "-F", "#{pane_id}", "exec sleep 60",
+		";", "link-window", "-s", session+":0", "-t", "linked:")
 	require.NoError(t, err)
+	waitForNativeCommand(t, ctx, b, strings.TrimSpace(peer), "sleep")
 
 	inventory, err := sampler.Inventory(ctx, 1)
 	require.NoError(t, err)

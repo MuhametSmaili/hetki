@@ -14,6 +14,7 @@ import (
 
 	backendtmux "github.com/MuhametSmaili/hetki/internal/backend/tmux"
 	"github.com/MuhametSmaili/hetki/internal/testenv"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -69,6 +70,27 @@ exec %q -S %q -f %q "$@"
 	b, err := backendtmux.NewBackend()
 	require.NoError(t, err)
 	return b, navigationLog
+}
+
+// waitForFixtureShell uses a shell builtin so the readiness check does not
+// change the pane's foreground process just before a baseline snapshot.
+func waitForFixtureShell(t *testing.T, ctx context.Context, session, directory string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	marker := filepath.Join(t.TempDir(), "cwd")
+	quotedMarker := "'" + strings.ReplaceAll(marker, "'", "'\"'\"'") + "'"
+	output, err := exec.CommandContext(ctx, "tmux", "send-keys", "-t", session,
+		"-l", "pwd -P > "+quotedMarker, ";", "send-keys", "-t", session, "Enter").CombinedOutput()
+	require.NoError(t, err, "request fixture shell's working directory: %s", output)
+
+	require.EventuallyWithT(t, func(check *assert.CollectT) {
+		data, err := os.ReadFile(marker)
+		if assert.NoError(check, err) {
+			assert.Equal(check, directory+"\n", string(data))
+		}
+	}, 2*time.Second, 10*time.Millisecond, "waiting for the fixture shell in %s", session)
 }
 
 // drainShellInput queues an acknowledgement after earlier input. Use it only
