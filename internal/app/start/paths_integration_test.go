@@ -43,6 +43,7 @@ func TestRelativeDirectoriesStartIdempotentlyOnIsolatedTmux(t *testing.T) {
 			require.NoError(t, b.Apply(ctx, []backend.Action{
 				backend.CreateSessionAction{Name: "personal", WindowName: "shell", Path: directory},
 			}))
+			waitForFixtureShell(t, ctx, "personal", directory)
 			before, err := b.QueryState(ctx)
 			require.NoError(t, err)
 
