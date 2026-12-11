@@ -53,6 +53,7 @@ func TestForceReplacementPreservesSessionOnIsolatedTmux(t *testing.T) {
 				actions = append(actions, backend.CreateWindowAction{Session: "dev", Name: name, Path: directory})
 			}
 			require.NoError(t, b.Apply(ctx, actions))
+			waitForFixtureShell(t, ctx, "personal", directory)
 			before, err := b.QueryState(ctx)
 			require.NoError(t, err)
 			devBefore := findBackendSession(t, before.Sessions, "dev")
