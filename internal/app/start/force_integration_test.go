@@ -111,6 +111,9 @@ func TestForceReplacementFailurePreservesOldWindows(t *testing.T) {
 				backend.CreateWindowAction{Session: "dev", Name: "scratch", Path: directory},
 				backend.CreateSessionAction{Name: "personal", WindowName: "shell", Path: directory},
 			}))
+			for _, target := range []string{"dev:editor", "dev:scratch", "personal"} {
+				waitForFixtureShell(t, ctx, target, directory)
+			}
 			before, err := b.QueryState(ctx)
 			require.NoError(t, err)
 			devBefore := findBackendSession(t, before.Sessions, "dev")
