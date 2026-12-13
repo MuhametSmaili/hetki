@@ -160,7 +160,7 @@ func queryStatusState(ctx context.Context, provider statusStateProvider) (liveSt
 
 func (a *LiveAdapter) loadFrecency(ctx context.Context) (frecency.Scores, string, error) {
 	if a.frecencyErr != nil {
-		return frecency.Scores{}, "frecency unavailable: " + a.frecencyErr.Error(), nil
+		return frecency.Scores{}, "frecency unavailable: " + a.frecencyErr.Error(), nil //nolint:nilerr // Frecency is optional; the picker shows the failure and keeps working.
 	}
 	if a.frecency == nil {
 		return frecency.Scores{}, "", nil
@@ -170,7 +170,7 @@ func (a *LiveAdapter) loadFrecency(ctx context.Context) (frecency.Scores, string
 		return frecency.Scores{}, "", err
 	}
 	if err != nil {
-		return frecency.Scores{}, "frecency state: " + err.Error(), nil
+		return frecency.Scores{}, "frecency state: " + err.Error(), nil //nolint:nilerr // Frecency is optional; the picker shows the failure and keeps working.
 	}
 	return frecency.NewScores(records, time.Now()), "", nil
 }

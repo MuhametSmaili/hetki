@@ -187,7 +187,7 @@ func (s *Screens) current(job screenJob) bool {
 func evaluateScreen(plan ScreenPlan, captured observe.Screen, captureErr error) (status.Value, screen.Reason, error) {
 	unknown := status.Value{State: status.Unknown}
 	if captureErr != nil {
-		return unknown, 0, nil
+		return unknown, 0, nil //nolint:nilerr // The batch already reports captureErr once for every job.
 	}
 
 	if captured.Err != nil {

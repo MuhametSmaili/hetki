@@ -28,6 +28,7 @@ type TmuxBackend struct {
 	navigationClient clientIdentity
 }
 
+//nolint:gochecknoinits // main selects the tmux backend with a blank import.
 func init() {
 	backend.Register("tmux", func() (backend.Backend, error) {
 		return NewBackend()

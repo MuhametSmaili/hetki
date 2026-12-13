@@ -22,6 +22,7 @@ type Row struct {
 	Score      int
 }
 
+//nolint:recvcheck // Read-only methods take values; navigation mutates through pointers.
 type Model struct {
 	snapshot  Snapshot
 	rows      []Row

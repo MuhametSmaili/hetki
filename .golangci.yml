@@ -12,6 +12,7 @@ linters:
     # Error handling.
     - errcheck
     - errorlint
+    - nilerr
 
     # Bug classes.
     - gocritic
@@ -22,9 +23,11 @@ linters:
     - durationcheck
     - exhaustive
     - forcetypeassert
+    - gochecknoinits
     - misspell
     - nilnesserr
     - reassign
+    - recvcheck
     - unconvert
     - usestdlibvars
 
@@ -86,6 +89,10 @@ linters:
       - path: '_test\.go'
         linters:
           - forcetypeassert
+      # Cobra commands register their flags and subcommands in init.
+      - path: '^cmd/'
+        linters:
+          - gochecknoinits
 
 issues:
   # Report every finding; the defaults truncate output to 3 identical issues
