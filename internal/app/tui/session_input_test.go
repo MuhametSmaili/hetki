@@ -85,7 +85,7 @@ func TestSessionPromptReportsUnavailableHome(t *testing.T) {
 	require.ErrorContains(t, err, "find home directory")
 }
 
-func TestCreateSessionUsesValidatedDirectoryAndPreservesWorkspace(t *testing.T) {
+func TestCreateSessionUsesValidatedDirectory(t *testing.T) {
 	root := t.TempDir()
 	stub := &stubBackend{state: liveState()}
 	stub.applyHook = func([]backend.Action) {
@@ -98,10 +98,7 @@ func TestCreateSessionUsesValidatedDirectoryAndPreservesWorkspace(t *testing.T) 
 	})
 
 	require.NoError(t, err)
-	require.Equal(t, [][]backend.Action{{
-		backend.CreateSessionAction{Name: "sandbox", Path: root},
-		backend.SetSessionOptionAction{Session: "sandbox", Key: backend.WorkspacePathOption, Value: "/work/.hetki.yaml"},
-	}}, stub.applyCalls)
+	require.Equal(t, [][]backend.Action{{backend.CreateSessionAction{Name: "sandbox", Path: root}}}, stub.applyCalls)
 	require.Equal(t, sessionItemID("$2"), result.SelectItemID)
 	require.Empty(t, result.Navigation)
 }

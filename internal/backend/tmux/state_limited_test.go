@@ -57,7 +57,7 @@ func TestLimitedStateQueryBoundsAcquisition(t *testing.T) {
 		rows     string
 		sessions int
 	}{
-		{"populated", "0\n0\n$1|dev|@1|shell|0|layout|0|1|%1|0|1|/fixture|cat||1|1|/bin/sh\n", 1},
+		{"populated", "0\n0\n$1|dev|@1|shell|0|layout|0|1|%1|0|1|/fixture|cat|1|1|/bin/sh\n", 1},
 		{"empty", "0\n0\n", 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {

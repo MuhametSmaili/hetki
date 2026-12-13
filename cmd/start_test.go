@@ -51,10 +51,10 @@ func TestStartAttachmentFlags(t *testing.T) {
 		wantAttach int
 		wantDryRun int
 	}{
-		{name: "default attaches", wantApply: 2, wantAttach: 1},
-		{name: "long detach", flags: []string{"--detach"}, wantApply: 2},
-		{name: "short detach executes instead of dry-run", flags: []string{"-d"}, wantApply: 2},
-		{name: "explicit attach", flags: []string{"--detach=false"}, wantApply: 2, wantAttach: 1},
+		{name: "default attaches", wantApply: 1, wantAttach: 1},
+		{name: "long detach", flags: []string{"--detach"}, wantApply: 1},
+		{name: "short detach executes instead of dry-run", flags: []string{"-d"}, wantApply: 1},
+		{name: "explicit attach", flags: []string{"--detach=false"}, wantApply: 1, wantAttach: 1},
 		{name: "long dry-run", flags: []string{"--dry-run"}, wantDryRun: 1},
 		{name: "short dry-run", flags: []string{"-n"}, wantDryRun: 1},
 		{name: "combined short flags", flags: []string{"-dn"}, wantDryRun: 1},

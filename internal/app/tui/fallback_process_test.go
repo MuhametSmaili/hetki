@@ -40,7 +40,7 @@ case "$1" in
         fi
         ;;
 esac
-printf '0\n0\n$1|dev|@1|shell|0|layout|0|1|%%1|0|1|/fixture|cat||1|1|/bin/sh\n'
+printf '0\n0\n$1|dev|@1|shell|0|layout|0|1|%%1|0|1|/fixture|cat|1|1|/bin/sh\n'
 `
 			require.NoError(t, os.WriteFile(filepath.Join(directory, "tmux"), []byte(script), 0700))
 			t.Setenv("PATH", directory+string(os.PathListSeparator)+os.Getenv("PATH"))

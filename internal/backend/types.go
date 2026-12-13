@@ -16,12 +16,11 @@ type Invocation struct {
 }
 
 type Session struct {
-	ID            string
-	Name          string
-	WorkspacePath string
-	DefaultShell  string
-	Last          bool
-	Windows       []Window
+	ID           string
+	Name         string
+	DefaultShell string
+	Last         bool
+	Windows      []Window
 }
 
 type Window struct {

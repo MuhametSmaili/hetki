@@ -147,7 +147,7 @@ func TestQueryStatePropagatesRealFailures(t *testing.T) {
 
 	for _, output := range []string{
 		"0\n0",
-		"0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|",
+		"0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim",
 	} {
 		b := &TmuxBackend{client: &MockClient{
 			RunFunc: func(_ context.Context, args ...string) (string, error) {
@@ -162,7 +162,7 @@ func TestQueryStatePropagatesRealFailures(t *testing.T) {
 func TestQueryStatePreservesStableObjectIDsAndPaneIndex(t *testing.T) {
 	t.Setenv("TMUX", ",,1")
 	b := &TmuxBackend{client: &MockClient{RunFunc: func(_ context.Context, args ...string) (string, error) {
-		return "0\n1\n$1|dev|@2|editor|3|layout-a|0|1|%7|4|1|~/code|vim||100|0|/bin/sh", nil
+		return "0\n1\n$1|dev|@2|editor|3|layout-a|0|1|%7|4|1|~/code|vim|100|0|/bin/sh", nil
 	}}}
 
 	result, err := b.QueryState(context.Background())
@@ -326,7 +326,7 @@ func BenchmarkSwitchStablePaneTenThousandPanes(b *testing.B) {
 		if i == 9_999 {
 			active = 1
 		}
-		fmt.Fprintf(&output, "$1|dev|@1|editor|0|layout|0|1|%%%d|%d|%d|/work/%d|sh|\n", i, i, active, i)
+		fmt.Fprintf(&output, "$1|dev|@1|editor|0|layout|0|1|%%%d|%d|%d|/work/%d|sh\n", i, i, active, i)
 	}
 	stateOutput := strings.TrimSuffix(output.String(), "\n")
 	adapter := &TmuxBackend{client: &MockClient{RunFunc: func(context.Context, ...string) (string, error) {
@@ -343,10 +343,10 @@ func BenchmarkSwitchStablePaneTenThousandPanes(b *testing.B) {
 
 func TestSwitchResolvesStableOccurrences(t *testing.T) {
 	stateOutput := "0\n1\n" +
-		"$1|core|@1|editor|3|layout|0|1|%1|4|1|/p|vim|\n" +
-		"$1|core|@2|logs.0|5|layout|0|0|%2|2|1|/p|sh|\n" +
-		"$2|$1|@1|editor|9|layout|0|1|%1|4|1|/p|vim|\n" +
-		"$3|a:b|@3|w|0|layout|0|1|%3|0|1|/p|sh|"
+		"$1|core|@1|editor|3|layout|0|1|%1|4|1|/p|vim\n" +
+		"$1|core|@2|logs.0|5|layout|0|0|%2|2|1|/p|sh\n" +
+		"$2|$1|@1|editor|9|layout|0|1|%1|4|1|/p|vim\n" +
+		"$3|a:b|@3|w|0|layout|0|1|%3|0|1|/p|sh"
 	tests := []struct {
 		name    string
 		target  backend.Target

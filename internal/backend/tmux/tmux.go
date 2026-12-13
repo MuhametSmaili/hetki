@@ -115,12 +115,11 @@ func projectLiveState(ctx context.Context, result LoadStateResult, err error) (b
 			}
 		}
 		sessions[i] = backend.Session{
-			ID:            s.ID,
-			Name:          s.Name,
-			WorkspacePath: s.WorkspacePath,
-			DefaultShell:  s.DefaultShell,
-			Last:          currentClient.lastSession != "" && s.Name == currentClient.lastSession && s.ID != currentClient.sessionID,
-			Windows:       windows,
+			ID:           s.ID,
+			Name:         s.Name,
+			DefaultShell: s.DefaultShell,
+			Last:         currentClient.lastSession != "" && s.Name == currentClient.lastSession && s.ID != currentClient.sessionID,
+			Windows:      windows,
 		}
 	}
 
@@ -365,8 +364,6 @@ func staticAction(a backend.Action) (Action, error) {
 			return nil, err
 		}
 		return KillWindow{Target: action.WindowID}, nil
-	case backend.SetSessionOptionAction:
-		return SetSessionOption{Session: action.Session, Key: action.Key, Value: action.Value}, nil
 	default:
 		return nil, fmt.Errorf("unsupported backend action %T", a)
 	}

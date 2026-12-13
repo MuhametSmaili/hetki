@@ -3,8 +3,6 @@ package start
 import (
 	"context"
 	"fmt"
-	"path/filepath"
-	"strings"
 
 	appshared "github.com/MuhametSmaili/hetki/internal/app"
 	"github.com/MuhametSmaili/hetki/internal/backend"
@@ -72,7 +70,7 @@ func (s Service) Run(ctx context.Context, opts Options) error {
 		return appshared.WithHint(fmt.Errorf("failed to detect backend: %w", err), "Install tmux and make sure it is available on PATH.")
 	}
 
-	p, observed, err := buildPlan(ctx, b, workspace, opts)
+	p, err := buildPlan(ctx, b, workspace, opts)
 	if err != nil {
 		return err
 	}
@@ -84,8 +82,6 @@ func (s Service) Run(ctx context.Context, opts Options) error {
 	if opts.DryRun {
 		return nil
 	}
-
-	warnIfMetadataStampFails(ctx, b, workspace, workspacePath, observed)
 
 	if opts.Detach {
 		return ctx.Err()
@@ -112,12 +108,12 @@ func (s Service) detectBackend() (Backend, error) {
 	return backend.Detect()
 }
 
-func buildPlan(ctx context.Context, b Backend, workspace *manifest.Workspace, opts Options) (*plan.Plan, []backend.Session, error) {
+func buildPlan(ctx context.Context, b Backend, workspace *manifest.Workspace, opts Options) (*plan.Plan, error) {
 	desired := converter.ManifestToState(workspace)
 
 	result, err := b.QueryState(ctx)
 	if err != nil {
-		return nil, nil, appshared.WithHint(fmt.Errorf("failed to query backend state: %w", err), "Check access to the tmux server and retry.")
+		return nil, appshared.WithHint(fmt.Errorf("failed to query backend state: %w", err), "Check access to the tmux server and retry.")
 	}
 	actual := converter.BackendResultToState(result)
 
@@ -127,19 +123,19 @@ func buildPlan(ctx context.Context, b Backend, workspace *manifest.Workspace, op
 	strategy := selectStrategy(opts)
 	p := strategy.Plan(planDiff)
 	if err := p.Validate(); err != nil {
-		return nil, nil, fmt.Errorf("invalid reconciliation plan: %w", err)
+		return nil, fmt.Errorf("invalid reconciliation plan: %w", err)
 	}
 	if opts.Force {
 		if err := validateWindowRemoval(result.Sessions, p, b.ValidateObservedLayout); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	if opts.PruneSessions {
 		if err := validatePruning(result, p); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
-	return p, result.Sessions, nil
+	return p, nil
 }
 
 func selectStrategy(opts Options) plan.Strategy {
@@ -171,48 +167,6 @@ func executePlan(ctx context.Context, b Backend, p *plan.Plan, workspacePath str
 		return appshared.WithHint(fmt.Errorf("failed to execute plan: %w", err), "Earlier actions are not rolled back. Inspect tmux state and use --dry-run before retrying.")
 	}
 
-	return nil
-}
-
-func warnIfMetadataStampFails(ctx context.Context, b Backend, workspace *manifest.Workspace, workspacePath string, observed []backend.Session) {
-	err := stampWorkspacePath(ctx, b, workspace, workspacePath, observed)
-	if err == nil || (ctx.Err() == context.Canceled && backend.IsCancellationOnly(err)) {
-		return
-	}
-	logger.Warningf("workspace metadata not set: %v", err)
-}
-
-func stampWorkspacePath(ctx context.Context, b Backend, workspace *manifest.Workspace, workspacePath string, observed []backend.Session) error {
-	path := strings.TrimSpace(workspacePath)
-	if path == "" {
-		return nil
-	}
-	if absPath, err := filepath.Abs(path); err == nil {
-		path = absPath
-	}
-
-	workspacePaths := make(map[string]string, len(observed))
-	for _, session := range observed {
-		workspacePaths[session.Name] = session.WorkspacePath
-	}
-
-	actions := make([]backend.Action, 0, len(workspace.Sessions))
-	for _, session := range workspace.Sessions {
-		if strings.TrimSpace(session.Name) == "" || workspacePaths[session.Name] == path {
-			continue
-		}
-		actions = append(actions, backend.SetSessionOptionAction{
-			Session: session.Name,
-			Key:     backend.WorkspacePathOption,
-			Value:   path,
-		})
-	}
-	if len(actions) == 0 {
-		return nil
-	}
-	if err := b.Apply(ctx, actions); err != nil {
-		return err
-	}
 	return nil
 }
 

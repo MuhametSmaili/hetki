@@ -54,10 +54,9 @@ func TestQueryStateRoundTripsDelimiterAndControlValues(t *testing.T) {
 
 	sessionName := "dev|ops"
 	// '|' previously corrupted the row; backslash names get extra tmux
-	// escaping so they stay in unit tests and the option value below.
+	// escaping so they stay in unit tests.
 	windowName := `edit|"main" 'aux' 日本語`
 	require.NoError(t, b.Apply(context.Background(), []backend.Action{backend.CreateSessionAction{Name: sessionName, WindowName: windowName}}))
-	require.NoError(t, b.client.Execute(context.Background(), SetSessionOption{Session: sessionName, Key: backend.WorkspacePathOption, Value: ` /tmp/ws|path\\1.yaml `}))
 
 	live, err := b.QueryState(context.Background())
 	require.NoError(t, err)
@@ -65,7 +64,6 @@ func TestQueryStateRoundTripsDelimiterAndControlValues(t *testing.T) {
 	if assert.Len(t, live.Sessions, 1) && assert.Len(t, live.Sessions[0].Windows, 1) {
 		assert.Equal(t, sessionName, live.Sessions[0].Name)
 		assert.Equal(t, windowName, live.Sessions[0].Windows[0].Name)
-		assert.Equal(t, ` /tmp/ws|path\\1.yaml `, live.Sessions[0].WorkspacePath, "workspace path must round-trip byte-exact")
 	}
 }
 
@@ -93,15 +91,4 @@ func TestQueryStateReadsEffectiveSessionShells(t *testing.T) {
 	require.Equal(t, "/bin/sh", state.Sessions[0].DefaultShell)
 	require.Equal(t, shell, state.Sessions[1].DefaultShell)
 	require.Len(t, state.Sessions[1].Windows, 2)
-}
-
-func TestQueryStateFailsClosedOnNewlineValues(t *testing.T) {
-	for _, value := range []string{"x\n", "a\nb", "\n", "a\n\nb"} {
-		b := newIsolatedTmuxBackend(t)
-		require.NoError(t, b.Apply(context.Background(), []backend.Action{backend.CreateSessionAction{Name: "dev", WindowName: "ed"}}))
-		require.NoError(t, b.client.Execute(context.Background(), SetSessionOption{Session: "dev", Key: backend.WorkspacePathOption, Value: value}))
-
-		_, err := b.QueryState(context.Background())
-		assert.Error(t, err, "workspace option %q must fail closed", value)
-	}
 }

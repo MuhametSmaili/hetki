@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	appshared "github.com/MuhametSmaili/hetki/internal/app"
@@ -28,7 +27,6 @@ type stubBackend struct {
 	validateObservedLayout func(string) error
 	dryRunLines            []string
 	applyErr               error
-	onApply                func()
 
 	queryCalls  int
 	applyCalls  int
@@ -65,9 +63,6 @@ func (s *stubBackend) Apply(_ context.Context, actions []backend.Action) error {
 	copied := append([]backend.Action(nil), actions...)
 	s.lastActions = copied
 	s.allActions = append(s.allActions, copied)
-	if s.onApply != nil {
-		s.onApply()
-	}
 	return s.applyErr
 }
 
@@ -267,154 +262,39 @@ func TestServiceRunFailsWhenBackendStateQueryFails(t *testing.T) {
 	assert.Zero(t, stub.applyCalls)
 }
 
-func TestServiceRunStampsWorkspacePathWhenPlanIsEmpty(t *testing.T) {
-	tmpDir := t.TempDir()
-	workspace := "sessions:\n  - name: dev\n    windows:\n      - name: editor\n        path: " + filepath.ToSlash(tmpDir) + "\n"
-	path := filepath.Join(tmpDir, ".hetki.yaml")
-	require.NoError(t, os.WriteFile(path, []byte(workspace), 0644))
-	resolvedDir, err := filepath.EvalSymlinks(tmpDir)
-	require.NoError(t, err)
-	expectedPath, err := canonicalPath(path)
-	require.NoError(t, err)
-
-	for _, test := range []struct {
-		name        string
-		stampErr    error
-		detach      bool
-		wantErr     error
-		wantWarning bool
-		wantAttach  int
-	}{
-		{name: "attached success", wantAttach: 1},
-		{name: "attached cancellation", stampErr: context.Canceled, wantErr: context.Canceled, wantAttach: 1},
-		{name: "attached failure during cancellation", stampErr: errors.Join(context.Canceled, errors.New("metadata denied")), wantErr: context.Canceled, wantWarning: true, wantAttach: 1},
-		{name: "detached success", detach: true},
-		{name: "detached cancellation", detach: true, stampErr: context.Canceled, wantErr: context.Canceled},
-		{name: "detached failure during cancellation", detach: true, stampErr: errors.Join(context.Canceled, errors.New("metadata denied")), wantErr: context.Canceled, wantWarning: true},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			stub := &stubBackend{queryResult: backend.StateResult{
-				Sessions: []backend.Session{{
-					Name: "dev",
-					Windows: []backend.Window{{
-						Name: "editor",
-						Path: filepath.ToSlash(resolvedDir),
-					}},
-				}},
-			}, applyErr: test.stampErr}
-			if test.stampErr != nil {
-				stub.onApply = cancel
-			}
-			service := NewService(func() (Backend, error) { return stub, nil }, acceptLayout)
-			var runErr error
-
-			output := captureLoggerOutput(t, func() {
-				runErr = service.Run(ctx, Options{Path: new(path), Detach: test.detach})
-			})
-
-			require.ErrorIs(t, runErr, test.wantErr)
-			assert.Equal(t, test.wantWarning, strings.Contains(output, "workspace metadata not set"))
-			assert.Equal(t, 1, stub.queryCalls)
-			assert.Equal(t, 1, stub.applyCalls)
-			assert.Equal(t, test.wantAttach, stub.attachCalls)
-			require.Len(t, stub.lastActions, 1)
-			action, ok := stub.lastActions[0].(backend.SetSessionOptionAction)
-			require.True(t, ok)
-			actualPath, err := canonicalPath(action.Value)
-			require.NoError(t, err)
-			assert.Equal(t, "dev", action.Session)
-			assert.Equal(t, backend.WorkspacePathOption, action.Key)
-			assert.Equal(t, expectedPath, actualPath)
-		})
-	}
-}
-
-func TestServiceRunSkipsUnchangedWorkspaceMetadata(t *testing.T) {
+func TestServiceRunAppliesNothingWhenWorkspaceIsUpToDate(t *testing.T) {
 	directory := t.TempDir()
-	t.Chdir(directory)
-	directory, err := os.Getwd()
-	require.NoError(t, err)
-
 	path := filepath.Join(directory, "work.yaml")
 	workspace := &manifest.Workspace{Sessions: []manifest.Session{{
 		Name: "dev", Windows: []manifest.Window{{Name: "editor", Path: directory}},
 	}}}
 
 	for _, tc := range []struct {
-		name          string
-		workspacePath string
-		detach        bool
-		wantAttach    int
+		name       string
+		detach     bool
+		wantAttach int
 	}{
-		{name: "attached", workspacePath: path, wantAttach: 1},
-		{name: "detached", workspacePath: path, detach: true},
-		{name: "relative path", workspacePath: "work.yaml", detach: true},
+		{name: "attached", wantAttach: 1},
+		{name: "detached", detach: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stub := &stubBackend{queryResult: backend.StateResult{Sessions: []backend.Session{{
-				Name: "dev", WorkspacePath: path,
+				Name:    "dev",
 				Windows: []backend.Window{{Name: "editor", Path: directory}},
 			}}}}
 			service := NewService(func() (Backend, error) { return stub, nil }, acceptLayout)
 			service.LoadWorkspace = func(string) (*manifest.Workspace, string, error) {
-				return workspace, tc.workspacePath, nil
+				return workspace, path, nil
 			}
 
 			err := service.Run(t.Context(), Options{Path: new(path), Detach: tc.detach})
 
 			require.NoError(t, err)
 			assert.Equal(t, 1, stub.queryCalls)
-			assert.Zero(t, stub.applyCalls, "unchanged metadata must not launch mutation commands")
+			assert.Zero(t, stub.applyCalls, "an up-to-date workspace must not launch mutation commands")
 			assert.Equal(t, tc.wantAttach, stub.attachCalls)
 		})
 	}
-}
-
-func TestServiceRunStampsOnlyNewOrChangedWorkspaceMetadata(t *testing.T) {
-	directory := t.TempDir()
-	path := filepath.Join(directory, "work.yaml")
-	workspace := &manifest.Workspace{Sessions: []manifest.Session{
-		{Name: "unchanged", Windows: []manifest.Window{{Name: "editor", Path: directory}}},
-		{Name: "missing", Windows: []manifest.Window{{Name: "editor", Path: directory}}},
-		{Name: "different", Windows: []manifest.Window{{Name: "editor", Path: directory}}},
-		{Name: "new", Windows: []manifest.Window{{Name: "editor", Path: directory}}},
-	}}
-	stub := &stubBackend{queryResult: backend.StateResult{Sessions: []backend.Session{
-		{Name: "unchanged", WorkspacePath: path, Windows: []backend.Window{{Name: "editor", Path: directory}}},
-		{Name: "missing", Windows: []backend.Window{{Name: "editor", Path: directory}}},
-		{Name: "different", WorkspacePath: filepath.Join(directory, "other.yaml"), Windows: []backend.Window{{Name: "editor", Path: directory}}},
-		{Name: "unrelated", WorkspacePath: path, Windows: []backend.Window{{Name: "editor", Path: directory}}},
-	}}}
-	service := NewService(func() (Backend, error) { return stub, nil }, acceptLayout)
-	service.LoadWorkspace = func(string) (*manifest.Workspace, string, error) {
-		return workspace, path, nil
-	}
-
-	err := service.Run(t.Context(), Options{Path: new(path), Detach: true})
-
-	require.NoError(t, err)
-	assert.Equal(t, 1, stub.queryCalls, "metadata comparison must reuse the planning snapshot")
-	assert.Equal(t, [][]backend.Action{
-		{backend.CreateSessionAction{Name: "new", WindowName: "editor", Path: directory}},
-		{
-			backend.SetSessionOptionAction{Session: "missing", Key: backend.WorkspacePathOption, Value: path},
-			backend.SetSessionOptionAction{Session: "different", Key: backend.WorkspacePathOption, Value: path},
-			backend.SetSessionOptionAction{Session: "new", Key: backend.WorkspacePathOption, Value: path},
-		},
-	}, stub.allActions)
-}
-
-func canonicalPath(path string) (string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		return resolved, nil
-	}
-	return abs, nil
 }
 
 func TestServiceRunColdStartAppliesCreateActions(t *testing.T) {
@@ -430,11 +310,8 @@ func TestServiceRunColdStartAppliesCreateActions(t *testing.T) {
 
 	require.NoError(t, service.Run(context.Background(), Options{Path: new("./.hetki.yaml")}))
 
-	// Two Apply calls: first the plan, second the workspace-path metadata stamp.
-	require.Equal(t, 2, stub.applyCalls)
+	require.Equal(t, 1, stub.applyCalls)
 	assert.Equal(t, 1, stub.attachCalls)
-
-	// First call should carry the create-session plan action.
 	planActions := stub.allActions[0]
 	if assert.Len(t, planActions, 1) {
 		action, ok := planActions[0].(backend.CreateSessionAction)
@@ -442,12 +319,6 @@ func TestServiceRunColdStartAppliesCreateActions(t *testing.T) {
 			assert.Equal(t, "dev", action.Name)
 			assert.Equal(t, "editor", action.WindowName)
 		}
-	}
-
-	// Second call stamps the workspace path metadata.
-	stampActions := stub.allActions[1]
-	if assert.Len(t, stampActions, 1) {
-		assert.IsType(t, backend.SetSessionOptionAction{}, stampActions[0])
 	}
 }
 

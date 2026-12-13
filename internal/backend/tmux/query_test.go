@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MuhametSmaili/hetki/internal/backend"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,7 +18,7 @@ func TestLoadStateQuery(t *testing.T) {
 			";", "show-options", "-gv", "base-index",
 			";", "show-options", "-gv", "pane-base-index",
 			";", "list-panes", "-a", "-F",
-			"#{session_id}|#{q:session_name}|#{window_id}|#{q:window_name}|#{window_index}|#{window_layout}|#{window_zoomed_flag}|#{window_active}|#{pane_id}|#{pane_index}|#{pane_active}|#{q:pane_current_path}|#{q:pane_current_command}|#{q:" + backend.WorkspacePathOption + "}",
+			"#{session_id}|#{q:session_name}|#{window_id}|#{q:window_name}|#{window_index}|#{window_layout}|#{window_zoomed_flag}|#{window_active}|#{pane_id}|#{pane_index}|#{pane_active}|#{q:pane_current_path}|#{q:pane_current_command}",
 		}
 		assert.Equal(t, expected, q.Args())
 	})
@@ -33,7 +32,7 @@ func TestLoadStateQuery(t *testing.T) {
 	}{
 		{
 			name:   "single session single window single pane",
-			output: "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|",
+			output: "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim",
 			want: LoadStateResult{
 				Sessions: []Session{{
 					ID:   "$1",
@@ -52,7 +51,7 @@ func TestLoadStateQuery(t *testing.T) {
 		},
 		{
 			name:   "multiple panes same window",
-			output: "0\n1\n$1|dev|@1|editor|0|layout-a|1|1|%1|0|0|~/code|vim|\n$1|dev|@1|editor|0|layout-a|1|1|%2|1|1|~/api|node|",
+			output: "0\n1\n$1|dev|@1|editor|0|layout-a|1|1|%1|0|0|~/code|vim\n$1|dev|@1|editor|0|layout-a|1|1|%2|1|1|~/api|node",
 			want: LoadStateResult{
 				Sessions: []Session{{
 					ID:   "$1",
@@ -72,7 +71,7 @@ func TestLoadStateQuery(t *testing.T) {
 		},
 		{
 			name:   "multiple windows",
-			output: "1\n1\n$1|dev|@1|editor|0|layout-a|0|0|%1|0|0|~/code|vim|\n$1|dev|@2|server|1|layout-b|0|1|%2|0|1|~/api|node|",
+			output: "1\n1\n$1|dev|@1|editor|0|layout-a|0|0|%1|0|0|~/code|vim\n$1|dev|@2|server|1|layout-b|0|1|%2|0|1|~/api|node",
 			want: LoadStateResult{
 				Sessions: []Session{{
 					ID:   "$1",
@@ -100,7 +99,7 @@ func TestLoadStateQuery(t *testing.T) {
 func TestLoadStateQueryScopesActivePaneToActiveWindow(t *testing.T) {
 	q := LoadStateQuery{}
 	t.Setenv("TMUX", ",,1")
-	output := "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/active|vim|\n$1|dev|@2|logs|1|layout-b|0|0|%2|0|1|~/inactive|tail|"
+	output := "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/active|vim\n$1|dev|@2|logs|1|layout-b|0|0|%2|0|1|~/inactive|tail"
 
 	got, err := q.Parse(output)
 	require.NoError(t, err)
@@ -114,26 +113,13 @@ func TestLoadStateQueryRejectsMalformedIndexesAndIDs(t *testing.T) {
 		"bad\n0",
 		"-1\n0",
 		"0\n-1",
-		"0\n0\n$1|dev|@1|editor|bad|layout|0|1|%1|0|1|~/code|vim|",
-		"0\n0\n$bad|dev|@1|editor|0|layout|0|1|%1|0|1|~/code|vim|",
-		"0\n0\n$1|dev|@bad|editor|0|layout|0|1|%1|0|1|~/code|vim|",
-		"0\n0\n$1|dev|@1|editor|0|layout|0|1|%bad|0|1|~/code|vim|",
+		"0\n0\n$1|dev|@1|editor|bad|layout|0|1|%1|0|1|~/code|vim",
+		"0\n0\n$bad|dev|@1|editor|0|layout|0|1|%1|0|1|~/code|vim",
+		"0\n0\n$1|dev|@bad|editor|0|layout|0|1|%1|0|1|~/code|vim",
+		"0\n0\n$1|dev|@1|editor|0|layout|0|1|%bad|0|1|~/code|vim",
 	} {
 		_, err := q.Parse(output)
 		assert.Error(t, err, output)
-	}
-}
-
-func TestLoadStateQueryParsesWorkspacePathOption(t *testing.T) {
-	q := LoadStateQuery{}
-	t.Setenv("TMUX", "")
-
-	output := "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|/tmp/workspace.yaml"
-
-	got, err := q.Parse(output)
-	require.NoError(t, err)
-	if assert.Len(t, got.Sessions, 1) {
-		assert.Equal(t, "/tmp/workspace.yaml", got.Sessions[0].WorkspacePath)
 	}
 }
 
@@ -141,7 +127,7 @@ func TestLoadStateQueryOrdersSessionsAndWindows(t *testing.T) {
 	q := LoadStateQuery{}
 	t.Setenv("TMUX", "")
 
-	output := "0\n0\n$2|zeta|@4|server|1|layout-z1|0|1|%4|0|1|~/zeta/server|node|\n$2|zeta|@3|editor|0|layout-z0|0|0|%3|0|0|~/zeta/editor|vim|\n$1|alpha|@2|worker|1|layout-a1|0|1|%2|0|1|~/alpha/worker|make|\n$1|alpha|@1|editor|0|layout-a0|0|0|%1|0|0|~/alpha/editor|vim|"
+	output := "0\n0\n$2|zeta|@4|server|1|layout-z1|0|1|%4|0|1|~/zeta/server|node\n$2|zeta|@3|editor|0|layout-z0|0|0|%3|0|0|~/zeta/editor|vim\n$1|alpha|@2|worker|1|layout-a1|0|1|%2|0|1|~/alpha/worker|make\n$1|alpha|@1|editor|0|layout-a0|0|0|%1|0|0|~/alpha/editor|vim"
 
 	want := []Session{
 		{
@@ -178,9 +164,9 @@ func qEscape(s string) string {
 	return replacer.Replace(s)
 }
 
-func paneRow(sessionName, windowName, path, command, workspace string) string {
+func paneRow(sessionName, windowName, path, command string) string {
 	return strings.Join([]string{
-		"$1", qEscape(sessionName), "@1", qEscape(windowName), "0", "layout-a", "0", "1", "%1", "0", "1", qEscape(path), qEscape(command), qEscape(workspace),
+		"$1", qEscape(sessionName), "@1", qEscape(windowName), "0", "layout-a", "0", "1", "%1", "0", "1", qEscape(path), qEscape(command),
 	}, "|")
 }
 
@@ -204,7 +190,7 @@ func TestLoadStateQueryRoundTripsEscapedValues(t *testing.T) {
 		`semi;colon*glob?quest[bracket&amp`,
 	}
 	for _, name := range values {
-		output := "0\n0\n" + paneRow(name, name, "/tmp/"+name, "vim"+name, "/tmp/ws|"+name)
+		output := "0\n0\n" + paneRow(name, name, "/tmp/"+name, "vim"+name)
 
 		got, err := q.Parse(output)
 		if assert.NoError(t, err, name) && assert.Len(t, got.Sessions, 1, name) {
@@ -212,7 +198,6 @@ func TestLoadStateQueryRoundTripsEscapedValues(t *testing.T) {
 			assert.Equal(t, name, got.Sessions[0].Windows[0].Name, name)
 			assert.Equal(t, "/tmp/"+name, got.Sessions[0].Windows[0].Panes[0].Path, name)
 			assert.Equal(t, "vim"+name, got.Sessions[0].Windows[0].Panes[0].Command, name)
-			assert.Equal(t, "/tmp/ws|"+name, got.Sessions[0].WorkspacePath, name)
 		}
 	}
 }
@@ -233,7 +218,7 @@ func TestLoadStateQueryPropertyRoundTrip(t *testing.T) {
 	}
 
 	for _, name := range values {
-		output := "0\n0\n" + paneRow(name, name, name, name, name)
+		output := "0\n0\n" + paneRow(name, name, name, name)
 		got, err := q.Parse(output)
 		require.NoError(t, err, name)
 		if assert.Len(t, got.Sessions, 1, name) {
@@ -247,14 +232,14 @@ func TestLoadStateQueryRejectsUnrepresentableRows(t *testing.T) {
 	t.Setenv("TMUX", "")
 
 	cases := map[string]string{
-		"newline in value":         "0\n0\n$1|de\nv|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|",
-		"newline in last field":    "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|/tmp/w\ns|",
-		"value ends with newline":  "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|x\n\n",
-		"value is only newline":    "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|\n\n",
-		"blank interior line":      "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|\n\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|",
-		"two trailing blank lines": "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|\n\n\n",
-		"missing workspace field":  "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim",
-		"extra field":              "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim||x|",
+		"newline in value":         "0\n0\n$1|de\nv|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim",
+		"newline in last field":    "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vi\nm",
+		"value ends with newline":  "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim\n\n",
+		"value is only newline":    "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|\n\n",
+		"blank interior line":      "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim\n\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim",
+		"two trailing blank lines": "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim\n\n\n",
+		"missing command field":    "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code",
+		"extra field":              "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|x",
 		"dangling escape":          `0` + "\n" + `0` + "\n" + `$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim\`,
 	}
 	for name, output := range cases {
@@ -269,19 +254,18 @@ func TestLoadStateQueryAcceptsRecordTerminator(t *testing.T) {
 
 	// Real tmux terminates every record with '\n'; the structural trailing
 	// newline must be accepted even though value newlines are rejected.
-	output := "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|\n"
+	output := "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim\n"
 
 	got, err := q.Parse(output)
+
 	require.NoError(t, err)
-	if assert.Len(t, got.Sessions, 1) {
-		assert.Empty(t, got.Sessions[0].WorkspacePath)
-	}
+	assert.Len(t, got.Sessions, 1)
 }
 
 func FuzzParsePaneLine(f *testing.F) {
-	f.Add(`$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|`)
-	f.Add(`$1|with\|pipe|@1|win\\|0|l|0|1|%1|0|1|/tmp/a\ b|v\'im|/ws|`)
-	f.Add(`$1|日本語|@1|🎉|0|l|0|1|%1|0|1|/tmp|sh|`)
+	f.Add(`$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim`)
+	f.Add(`$1|with\|pipe|@1|win\\|0|l|0|1|%1|0|1|/tmp/a\ b|v\'im`)
+	f.Add(`$1|日本語|@1|🎉|0|l|0|1|%1|0|1|/tmp|sh`)
 	f.Add(``)
 	f.Add(`\\\|\|`)
 	f.Fuzz(func(t *testing.T, line string) {
