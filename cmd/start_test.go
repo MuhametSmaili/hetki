@@ -14,7 +14,7 @@ import (
 func TestRunStartValidatesManifestBeforeBackendDetection(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	previous := detectBackend
-	detectBackend = func(...string) (backend.Backend, error) {
+	detectBackend = func() (backend.Backend, error) {
 		t.Fatal("invalid manifest reached backend detection")
 		return nil, nil
 	}

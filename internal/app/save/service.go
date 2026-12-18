@@ -72,7 +72,7 @@ func (s Service) detectBackend() (Backend, error) {
 	if s.DetectBackend != nil {
 		return s.DetectBackend()
 	}
-	return backend.Detect()
+	return nil, fmt.Errorf("terminal backend detection is not configured")
 }
 
 func getTargetSessions(ctx context.Context, b Backend, saveAll bool) ([]backend.Session, error) {

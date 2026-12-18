@@ -91,7 +91,7 @@ func resetCommandGlobals() {
 func withStubBackend(t *testing.T, stub backend.Backend) {
 	t.Helper()
 	previous := detectBackend
-	detectBackend = func(name ...string) (backend.Backend, error) {
+	detectBackend = func() (backend.Backend, error) {
 		return stub, nil
 	}
 	t.Cleanup(func() {

@@ -135,13 +135,10 @@ func (a *LiveAdapter) detectBackend() (Backend, error) {
 	if a.cached != nil {
 		return a.cached, nil
 	}
-	var b Backend
-	var err error
-	if a.DetectBackend != nil {
-		b, err = a.DetectBackend()
-	} else {
-		b, err = backend.Detect()
+	if a.DetectBackend == nil {
+		return nil, fmt.Errorf("terminal backend detection is not configured")
 	}
+	b, err := a.DetectBackend()
 	if err != nil {
 		return nil, err
 	}

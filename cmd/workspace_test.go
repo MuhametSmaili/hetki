@@ -15,7 +15,7 @@ import (
 
 func TestWorkspaceCommandsRejectInvalidSelectorsBeforeDetection(t *testing.T) {
 	previous := detectBackend
-	detectBackend = func(...string) (backend.Backend, error) {
+	detectBackend = func() (backend.Backend, error) {
 		t.Fatal("backend detection before selector validation")
 		return nil, nil
 	}
@@ -122,7 +122,7 @@ func TestStartMissingNamedWorkspaceDoesNotUseOtherDirectories(t *testing.T) {
 	require.NoError(t, os.MkdirAll(legacy, 0700))
 	writeWorkspaceFile(t, legacy, "work.yaml", "sessions:\n  - name: dev\n    windows:\n      - name: editor\n")
 	previous := detectBackend
-	detectBackend = func(...string) (backend.Backend, error) {
+	detectBackend = func() (backend.Backend, error) {
 		t.Fatal("missing named workspace reached backend detection")
 		return nil, nil
 	}
@@ -178,7 +178,7 @@ func TestWorkspaceCompletion(t *testing.T) {
 
 func TestWorkspaceCommandsRejectRetiredFlagsBeforeDetection(t *testing.T) {
 	previous := detectBackend
-	detectBackend = func(...string) (backend.Backend, error) {
+	detectBackend = func() (backend.Backend, error) {
 		t.Fatal("retired flag reached backend detection")
 		return nil, nil
 	}
