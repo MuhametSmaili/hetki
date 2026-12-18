@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"testing"
+
+	"go.uber.org/goleak"
 )
 
 func TestMain(m *testing.M) {
@@ -13,5 +15,5 @@ func TestMain(m *testing.M) {
 		os.Exit(2)
 	}
 
-	os.Exit(m.Run())
+	goleak.VerifyTestMain(m)
 }
