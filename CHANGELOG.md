@@ -1,5 +1,36 @@
 # Changelog
 
+## [v0.7.1] - 2026-12-18
+
+### Fixed
+
+- Status tracking works on tmux 3.8a. Hetki rejected it as an unsupported
+  version, and Homebrew already ships it.
+- Reading tmux state now has a size limit, so a very large tmux server cannot
+  make Hetki use unbounded memory.
+
+### Changed
+
+- `hetki start` no longer sets the `@hetki_workspace_path` session option.
+  Nothing in Hetki read it. If your own scripts use it, read the workspace path
+  from your workspace files instead.
+- `hetki start` applies a workspace in one pass, and creating a session from the
+  picker no longer queries tmux a second time.
+
+### Security
+
+- Built with Go 1.27.5, which fixes an `encoding/json` advisory that
+  govulncheck reports as reachable.
+
+### Known issue
+
+Claude Code status shows as unknown inside tmux 3.8 and earlier. Claude Code asks
+the terminal whether it supports status reports, and turns them off when nothing
+answers. tmux 3.8 does not answer. See
+[#42](https://github.com/MuhametSmaili/hetki/issues/42).
+
+[All changes](https://github.com/MuhametSmaili/hetki/compare/v0.7.0...v0.7.1)
+
 ## [v0.7.0] - 2026-11-22
 
 ### Before you upgrade
@@ -287,6 +318,8 @@ First release, under the command name `tms`.
 
 [All changes](https://github.com/MuhametSmaili/hetki/commits/v0.1.0)
 
+[v0.7.1]: https://github.com/MuhametSmaili/hetki/releases/tag/v0.7.1
+[v0.7.0]: https://github.com/MuhametSmaili/hetki/releases/tag/v0.7.0
 [v0.6.0]: https://github.com/MuhametSmaili/hetki/releases/tag/v0.6.0
 [v0.5.0]: https://github.com/MuhametSmaili/hetki/releases/tag/v0.5.0
 [v0.4.0]: https://github.com/MuhametSmaili/hetki/releases/tag/v0.4.0
