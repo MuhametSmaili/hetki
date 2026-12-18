@@ -91,7 +91,7 @@ func TestNativeStatusMixedServerVersions(t *testing.T) {
 
 func requireNativeVersionFamily(t *testing.T, version, family string) {
 	t.Helper()
-	versions := []string{"3.6", "3.6a", "3.6b", "3.7", "3.7a", "3.7b", "3.7c", "3.8"}
+	versions := []string{"3.6", "3.6a", "3.6b", "3.7", "3.7a", "3.7b", "3.7c", "3.8", "3.8a"}
 	if family == "legacy" {
 		versions = []string{"3.2", "3.2a", "3.3", "3.3a", "3.4", "3.5", "3.5a"}
 	}

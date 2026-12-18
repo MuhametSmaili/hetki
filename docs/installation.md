@@ -3,7 +3,7 @@
 Install Hetki on Linux or macOS. On macOS, use Ventura 13 or later.
 Install tmux and make sure that it is on your `PATH`.
 
-Status tracking supports stable [tmux releases from 3.2 through 3.8](status.md#tmux-versions).
+Status tracking supports stable [tmux releases from 3.2 through 3.8a](status.md#tmux-versions).
 Other versions have no automatic fallback for status tracking.
 
 ::: warning Known tmux issue

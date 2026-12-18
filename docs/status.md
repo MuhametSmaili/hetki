@@ -37,7 +37,7 @@ It supports the stable releases below. Other releases have no automatic fallback
 <summary>Exact tmux releases</summary>
 
 - `3.2`, `3.2a`, `3.3`, `3.3a`, `3.4`, `3.5`, `3.5a`.
-- `3.6`, `3.6a`, `3.6b`, `3.7`, `3.7a`, `3.7b`, `3.7c`, `3.8`.
+- `3.6`, `3.6a`, `3.6b`, `3.7`, `3.7a`, `3.7b`, `3.7c`, `3.8`, `3.8a`.
 
 </details>
 

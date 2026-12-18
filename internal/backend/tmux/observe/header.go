@@ -17,7 +17,7 @@ type headerLayout uint8
 
 const (
 	headerLegacy  headerLayout = iota + 1 // 3.2–3.5a: uint16 length, uint16 FD flags.
-	headerCurrent                         // 3.6–3.8: uint32 length with a high-bit FD marker.
+	headerCurrent                         // 3.6–3.8a: uint32 length with a high-bit FD marker.
 )
 
 func (layout headerLayout) encode(kind, size, pid uint32, hasFD bool) ([nativeHeaderSize]byte, error) {
