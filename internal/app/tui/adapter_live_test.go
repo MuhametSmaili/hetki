@@ -155,13 +155,13 @@ func TestLiveAdapterRecordsOnlyAfterSuccessfulNavigation(t *testing.T) {
 	result, err := adapter.Execute(context.Background(), ui.ActionRequest{ActionID: ui.ActionOpen, ItemID: id})
 	require.NoError(t, err)
 	stub.switchHook = func(backend.Target) {
-		records, loadErr := store.Load()
+		records, loadErr := store.LoadContext(t.Context())
 		require.NoError(t, loadErr)
 		assert.Empty(t, records, "navigation was recorded before the backend switch")
 	}
 
 	require.NoError(t, adapter.Navigate(context.Background(), result.Navigation))
-	records, err := store.Load()
+	records, err := store.LoadContext(t.Context())
 	require.NoError(t, err)
 	require.Len(t, records, 1)
 	assert.Equal(t, frecency.Record{Path: "/work/editor", Session: "core", Rank: 1, LastUsed: records[0].LastUsed}, records[0])
@@ -190,7 +190,7 @@ func TestLiveAdapterRecordsTreeNavigationAtTheActivePanePath(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, adapter.Navigate(context.Background(), result.Navigation))
 
-	records, err := store.Load()
+	records, err := store.LoadContext(t.Context())
 	require.NoError(t, err)
 	require.Len(t, records, 1)
 	assert.Equal(t, "/work/editor", records[0].Path)

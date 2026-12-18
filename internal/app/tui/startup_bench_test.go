@@ -88,7 +88,7 @@ func benchmarkHistoryLoad(b *testing.B, records []frecency.Record) {
 	store := frecency.NewStore(path)
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := store.Load(); err != nil {
+		if _, err := store.LoadContext(b.Context()); err != nil {
 			b.Fatal(err)
 		}
 	}

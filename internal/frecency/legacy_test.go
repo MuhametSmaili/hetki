@@ -34,7 +34,7 @@ func TestDefaultStoreStartsFreshRegardlessOfLegacyHistory(t *testing.T) {
 			require.NoError(t, err)
 			store.now = func() time.Time { return time.Unix(20_000_000, 0) }
 
-			records, err := store.Load()
+			records, err := store.LoadContext(t.Context())
 
 			require.NoError(t, err)
 			require.Empty(t, records)
@@ -46,7 +46,7 @@ func TestDefaultStoreStartsFreshRegardlessOfLegacyHistory(t *testing.T) {
 			require.NoError(t, err)
 			fresh, err := DefaultStore()
 			require.NoError(t, err)
-			records, err = fresh.Load()
+			records, err = fresh.LoadContext(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, []Record{{Path: "/repo", Session: "work", Rank: 1, LastUsed: 20_000_000}}, records)
 		})

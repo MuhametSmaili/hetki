@@ -48,7 +48,7 @@ func TestTreePaneOpenValidatesMembership(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, adapter.Navigate(t.Context(), opened.Navigation))
 			require.Equal(t, []backend.Target{{SessionID: "$1", WindowID: "@1", PaneID: "%2"}}, stub.switchCalls)
-			records, err := store.Load()
+			records, err := store.LoadContext(t.Context())
 			require.NoError(t, err)
 			require.Len(t, records, 1)
 			require.Equal(t, "/agent", records[0].Path)
@@ -79,7 +79,7 @@ func TestTreePaneOpenKeepsItsTargetAfterActivePaneChanges(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, []backend.Target{{SessionID: "$1", WindowID: "@1", PaneID: "%1"}}, stub.switchCalls)
-	records, err := store.Load()
+	records, err := store.LoadContext(t.Context())
 	require.NoError(t, err)
 	require.Len(t, records, 1)
 	require.Equal(t, "/work/editor", records[0].Path)
@@ -101,7 +101,7 @@ func TestSplitWindowOpenUsesTheCurrentActivePane(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, []backend.Target{{SessionID: "$1", WindowID: "@1"}}, stub.switchCalls)
-	records, err := store.Load()
+	records, err := store.LoadContext(t.Context())
 	require.NoError(t, err)
 	require.Len(t, records, 1)
 	require.Equal(t, "/work", records[0].Path)

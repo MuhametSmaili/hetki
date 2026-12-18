@@ -35,7 +35,7 @@ func TestStoreCapacityEvictsTheWeakestOtherRecord(t *testing.T) {
 			err := store.Record(t.Context(), "/new-project", "new-session")
 
 			require.NoError(t, err)
-			records, err = store.Load()
+			records, err = store.LoadContext(t.Context())
 			require.NoError(t, err)
 			require.Len(t, records, 10000)
 			scores := NewScores(records, now)
@@ -50,7 +50,7 @@ func TestStoreLoadRejectsExcessiveRecordCount(t *testing.T) {
 	records := append(benchmarkRecords(1), Record{Path: "/extra", Session: "work", Rank: 1})
 	writeRawStateFixture(t, path, records)
 
-	_, err := NewStore(path).Load()
+	_, err := NewStore(path).LoadContext(t.Context())
 
 	require.Error(t, err)
 }
@@ -64,7 +64,7 @@ func TestStoreAcceptsPositiveFractionalContribution(t *testing.T) {
 	err := store.Record(t.Context(), "/repo", "work")
 
 	require.NoError(t, err)
-	records, err := store.Load()
+	records, err := store.LoadContext(t.Context())
 	require.NoError(t, err)
 	require.InDelta(t, 1.25, records[0].Rank, 1e-12)
 }

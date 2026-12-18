@@ -17,7 +17,7 @@ func BenchmarkLoad10K(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		if _, err := store.Load(); err != nil {
+		if _, err := store.LoadContext(b.Context()); err != nil {
 			b.Fatal(err)
 		}
 	}

@@ -22,6 +22,7 @@ linters:
     - copyloopvar
     - durationcheck
     - exhaustive
+    - forbidigo
     - forcetypeassert
     - gochecknoinits
     - misspell
@@ -57,6 +58,17 @@ linters:
   settings:
     exhaustive:
       default-signifies-exhaustive: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^context\.(Background|TODO)$
+          msg: accept a context from the caller; only main creates the root context.
+        - pattern: ^os\.Exit$
+          msg: return an error; only main chooses the exit status.
+        - pattern: ^log\.(Fatal|Panic)(f|ln)?$
+          msg: return an error; these exit or panic.
+        - pattern: ^panic$
+          msg: return an error; panic only for programming errors, with a nolint reason.
     gocognit:
       min-complexity: 15
     gocritic:
@@ -89,6 +101,11 @@ linters:
       - path: '_test\.go'
         linters:
           - forcetypeassert
+          - forbidigo
+      # Process entry points own the root context and the exit status.
+      - path: '(^|/)main\.go$'
+        linters:
+          - forbidigo
       # Cobra commands register their flags and subcommands in init.
       - path: '^cmd/'
         linters:
