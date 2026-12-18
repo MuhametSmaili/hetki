@@ -214,12 +214,18 @@ func startProcess(ctx context.Context, executable string, arguments []string) (<
 	}
 
 	exited := make(chan error, 1)
-	go func() {
-		exited <- cmd.Wait()
-		close(exited)
-	}()
+	go reap(cmd, exited)
 
 	return exited, nil
+}
+
+// reap waits for a started child and reports its exit on exited, which must
+// have room for one value. The child is detached and may outlive the caller,
+// so reap lives until the child exits or this process ends; it keeps an early
+// exit observable during readiness and leaves no zombie behind.
+func reap(cmd *exec.Cmd, exited chan<- error) {
+	exited <- cmd.Wait()
+	close(exited)
 }
 
 func (c *Client) waitReady(ctx context.Context, exited <-chan error) error {
