@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MuhametSmaili/hetki/internal/app/statusobserver"
+	"github.com/MuhametSmaili/hetki/internal/backend/tmux/statusobserver"
 	"github.com/MuhametSmaili/hetki/internal/status"
 	"github.com/MuhametSmaili/hetki/internal/status/daemon"
 	"github.com/MuhametSmaili/hetki/internal/testenv"

@@ -93,7 +93,7 @@ linters:
     rules:
       # These files use table-driven step closures that take *testing.T but are
       # not helpers. Marking them with t.Helper() would hide the assertion line.
-      - path: '(internal/app/statusobserver/protocol_lifecycle_test|internal/app/tui/open_test|internal/state/sessions_test|internal/status/daemon/(executable|inspection|runtime)_test|internal/status/service/outcome_test|internal/tui/menu_update_test)\.go'
+      - path: '(internal/backend/tmux/statusobserver/protocol_lifecycle_test|internal/app/tui/open_test|internal/state/sessions_test|internal/status/daemon/(executable|inspection|runtime)_test|internal/status/service/outcome_test|internal/tui/menu_update_test)\.go'
         linters:
           - thelper
       # Tests assert on concrete result types; an unchecked assertion there is

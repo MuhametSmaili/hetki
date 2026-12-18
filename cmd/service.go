@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/MuhametSmaili/hetki/internal/app/statusobserver"
+	"github.com/MuhametSmaili/hetki/internal/backend/tmux/statusobserver"
 	"github.com/MuhametSmaili/hetki/internal/buildinfo"
 	"github.com/MuhametSmaili/hetki/internal/status/daemon"
 	"github.com/MuhametSmaili/hetki/internal/terminal"

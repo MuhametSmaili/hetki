@@ -1,4 +1,5 @@
-// Package statusobserver coordinates native acquisition for application composition.
+// Package statusobserver acquires pane status from one tmux server and serves it
+// through the status daemon.
 package statusobserver
 
 import (
