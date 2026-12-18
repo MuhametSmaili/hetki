@@ -23,7 +23,7 @@ func TestStatusStateCarriesRowsInServerQuery(t *testing.T) {
 		return metadata + rows, nil
 	}}}
 
-	state, server, err := b.QueryStatusState(t.Context())
+	state, server, err := b.QueryStateAndServer(t.Context())
 
 	require.NoError(t, err)
 	require.Equal(t, 1, calls)
@@ -47,7 +47,7 @@ func TestStatusStateRejectsIncompleteAcquisition(t *testing.T) {
 				return output, nil
 			}}}
 
-			state, server, err := b.QueryStatusState(t.Context())
+			state, server, err := b.QueryStateAndServer(t.Context())
 
 			require.Error(t, err)
 			require.Empty(t, state.Sessions)

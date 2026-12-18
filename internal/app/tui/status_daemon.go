@@ -7,8 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
-	"github.com/MuhametSmaili/hetki/internal/backend/tmux/statusobserver"
 	"github.com/MuhametSmaili/hetki/internal/status"
 	"github.com/MuhametSmaili/hetki/internal/status/daemon"
 	ui "github.com/MuhametSmaili/hetki/internal/tui"
@@ -19,15 +17,15 @@ import (
 // occurs on the first asynchronous read, never before entering the UI.
 func (a *LiveAdapter) OpenStatus(ctx context.Context) (*statusDelivery, error) {
 	a.mu.RLock()
-	server, err := a.statusServer, a.statusErr
+	target, err := a.statusTarget, a.statusErr
 	a.mu.RUnlock()
-	if err != nil || server.PID == 0 {
+	if err != nil || target == nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	reader := newDaemonReader(ctx, server)
+	reader := newDaemonReader(ctx, target)
 	return &statusDelivery{ctx: ctx, adapter: a, readView: reader.readView, stop: reader.wait}, nil
 }
 
@@ -39,7 +37,7 @@ const (
 
 // errStatusServerGone marks a failed server check. The reader never looks for a
 // replacement server, so it stops after this error.
-var errStatusServerGone = errors.New("status tmux server is gone")
+var errStatusServerGone = errors.New("status server is gone")
 
 // subscription is the part of daemon.Subscription that the reader uses.
 type subscription interface {
@@ -52,7 +50,7 @@ type subscription interface {
 // result, so a slow picker never queues old views.
 type daemonReader struct {
 	ctx    context.Context
-	server observe.Server
+	target daemon.Target
 	open   func(context.Context) (subscription, error)
 
 	start sync.Once
@@ -65,10 +63,10 @@ type daemonReader struct {
 	updated  chan struct{}
 }
 
-func newDaemonReader(ctx context.Context, server observe.Server) *daemonReader {
+func newDaemonReader(ctx context.Context, target daemon.Target) *daemonReader {
 	r := &daemonReader{
 		ctx:     ctx,
-		server:  server,
+		target:  target,
 		done:    make(chan struct{}),
 		updated: make(chan struct{}),
 	}
@@ -163,14 +161,14 @@ func (r *daemonReader) follow() (bool, error) {
 }
 
 func (r *daemonReader) connect(ctx context.Context) (subscription, error) {
-	if err := r.server.Validate(ctx); err != nil {
+	if err := r.target.Validate(ctx); err != nil {
 		if ctx.Err() == nil {
 			return nil, errors.Join(errStatusServerGone, err)
 		}
 		return nil, err
 	}
 
-	client, err := statusobserver.EnsureDaemon(ctx, r.server, "")
+	client, err := r.target.Connect(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -211,11 +209,11 @@ func (a *LiveAdapter) bindStatusView(view daemon.View) ui.StatusBindings {
 }
 
 func (a *LiveAdapter) bindStatusViewLocked(view daemon.View) (ui.StatusBindings, map[list.ItemID]status.PaneRef) {
-	if a.statusErr != nil || a.statusServer.PID == 0 {
+	if a.statusErr != nil || a.statusTarget == nil {
 		return ui.StatusBindings{}, nil
 	}
 
-	server := a.statusServer.Identity()
+	server := a.statusTarget.Identity()
 	refs := make(map[string]status.PaneRef, view.Values.Len())
 	for ref := range view.Values.All() {
 		if ref.Server != server {

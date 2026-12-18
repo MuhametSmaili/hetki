@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux"
+	"github.com/MuhametSmaili/hetki/internal/backend/tmux/statusobserver"
 	"github.com/MuhametSmaili/hetki/internal/buildinfo"
 	"github.com/MuhametSmaili/hetki/internal/status"
 	"github.com/MuhametSmaili/hetki/internal/status/daemon"
@@ -303,7 +304,7 @@ func buildPickerExecutable(t *testing.T) string {
 	return executable
 }
 
-func pickerDaemonFixture(t testing.TB) (*tmux.TmuxBackend, *daemon.Client, func(...string) string) {
+func pickerDaemonFixture(t testing.TB) (statusobserver.Backend, *daemon.Client, func(...string) string) {
 	t.Helper()
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("tmux is required")
@@ -365,7 +366,7 @@ source:
 			t.Errorf("picker daemon teardown: %v", err)
 		}
 	})
-	return b, client, run
+	return statusobserver.Backend{TmuxBackend: b}, client, run
 }
 
 type pickerOutput struct {

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/MuhametSmaili/hetki/internal/backend"
-	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 	"github.com/MuhametSmaili/hetki/internal/frecency"
+	"github.com/MuhametSmaili/hetki/internal/status/daemon"
 	ui "github.com/MuhametSmaili/hetki/internal/tui"
 	"github.com/MuhametSmaili/hetki/internal/tui/list"
 )
@@ -98,18 +98,18 @@ func (a *LiveAdapter) publishSnapshot(ctx context.Context, prepared preparedSnap
 	a.projection = prepared.projection
 	a.index = prepared.index
 	a.input = prepared.input
-	a.statusServer, a.statusErr = prepared.input.state.server, prepared.input.state.statusErr
+	a.statusTarget, a.statusErr = prepared.input.state.target, prepared.input.state.statusErr
 	return nil
 }
 
 type liveStateResult struct {
 	backend.StateResult
-	server    observe.Server
+	target    daemon.Target
 	statusErr error
 }
 
 type statusStateProvider interface {
-	QueryStatusState(context.Context) (backend.StateResult, observe.Server, error)
+	QueryStatusState(context.Context) (backend.StateResult, daemon.Target, error)
 }
 
 func (a *LiveAdapter) queryState(ctx context.Context) (liveStateResult, error) {
@@ -131,9 +131,9 @@ func (a *LiveAdapter) queryState(ctx context.Context) (liveStateResult, error) {
 }
 
 func queryStatusState(ctx context.Context, provider statusStateProvider) (liveStateResult, error) {
-	state, server, statusErr := provider.QueryStatusState(ctx)
+	state, target, statusErr := provider.QueryStatusState(ctx)
 	if statusErr == nil {
-		return liveStateResult{StateResult: state, server: server}, nil
+		return liveStateResult{StateResult: state, target: target}, nil
 	}
 
 	var interrupted *backend.CanceledProcessError

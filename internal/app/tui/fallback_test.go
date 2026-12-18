@@ -8,14 +8,13 @@ import (
 	"testing"
 
 	"github.com/MuhametSmaili/hetki/internal/backend"
-	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 	ui "github.com/MuhametSmaili/hetki/internal/tui"
 	"github.com/stretchr/testify/require"
 )
 
 func TestPickerUsesBoundedFallbackWhenStatusIsUnavailable(t *testing.T) {
 	statusFailure := errors.New("status identity unavailable")
-	server := observe.Server{PID: 123, Birth: "fixture", Started: 1}
+	target := fakeTarget{id: "fixture"}
 	for _, test := range []struct {
 		name         string
 		state        backend.StateResult
@@ -28,7 +27,7 @@ func TestPickerUsesBoundedFallbackWhenStatusIsUnavailable(t *testing.T) {
 		{"status unavailable with empty inventory", backend.StateResult{}, statusFailure, 0, 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			b := &projectionStatusBackend{state: test.state, server: server, statusErr: test.statusErr}
+			b := &projectionStatusBackend{state: test.state, target: target, statusErr: test.statusErr}
 			adapter := newLiveAdapter(func() (Backend, error) { return b, nil }, nil, nil)
 
 			snapshot, err := adapter.Load(t.Context(), ui.ViewFlat)

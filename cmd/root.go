@@ -9,18 +9,20 @@ import (
 
 	"github.com/MuhametSmaili/hetki/internal/backend"
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux"
+	"github.com/MuhametSmaili/hetki/internal/backend/tmux/statusobserver"
 	"github.com/MuhametSmaili/hetki/internal/buildinfo"
 	"github.com/spf13/cobra"
 )
 
-// detectBackend opens the terminal backend. Tests replace it with a stub.
+// detectBackend opens the tmux backend with status tracking. Tests replace it
+// with a stub.
 var detectBackend = func() (backend.Backend, error) {
 	b, err := tmux.NewBackend()
 	if err != nil {
 		return nil, err
 	}
 
-	return b, nil
+	return statusobserver.Backend{TmuxBackend: b}, nil
 }
 
 var rootCmd = &cobra.Command{

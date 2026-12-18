@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/MuhametSmaili/hetki/internal/backend"
-	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 	"github.com/MuhametSmaili/hetki/internal/status"
 	"github.com/MuhametSmaili/hetki/internal/status/daemon"
 	ui "github.com/MuhametSmaili/hetki/internal/tui"
@@ -15,16 +14,16 @@ import (
 
 func TestTreeBindsPaneDetailsToTheirOwnStatus(t *testing.T) {
 	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
-	server := observe.Server{PID: 123, Birth: "fixture", Started: 1}
-	active := status.PaneRef{Server: server.Identity(), ID: "%1", Generation: "birth"}
-	inactive := status.PaneRef{Server: server.Identity(), ID: "%2", Generation: "birth"}
+	target := fakeTarget{id: "fixture"}
+	active := status.PaneRef{Server: target.Identity(), ID: "%1", Generation: "birth"}
+	inactive := status.PaneRef{Server: target.Identity(), ID: "%2", Generation: "birth"}
 	state := liveState()
 	state.Sessions[0].Windows[0].Panes = []backend.Pane{
 		{ID: "%2", Index: 1, Path: "/agent", Program: "opencode", Command: "node"},
 		{ID: "%1", Active: true, Path: "/shell", Command: "zsh"},
 	}
 	state.Sessions[0].DefaultShell = "/bin/zsh"
-	b := &projectionStatusBackend{state: state, server: server}
+	b := &projectionStatusBackend{state: state, target: target}
 	adapter := newLiveAdapter(func() (Backend, error) { return b, nil }, nil, nil)
 
 	values, err := status.NewSnapshot(map[status.PaneRef]status.Value{

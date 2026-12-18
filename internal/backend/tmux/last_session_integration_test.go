@@ -91,7 +91,7 @@ func requireLastSessionMarker(t *testing.T, ctx context.Context, b *TmuxBackend,
 			{"ordinary", b.QueryState},
 			{"bounded", b.QueryStateLimited},
 			{"status-aware", func(ctx context.Context) (backend.StateResult, error) {
-				state, _, err := b.QueryStatusState(ctx)
+				state, _, err := b.QueryStateAndServer(ctx)
 				return state, err
 			}},
 		}

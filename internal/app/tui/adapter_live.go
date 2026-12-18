@@ -6,8 +6,8 @@ import (
 	"sync"
 
 	"github.com/MuhametSmaili/hetki/internal/backend"
-	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 	"github.com/MuhametSmaili/hetki/internal/frecency"
+	"github.com/MuhametSmaili/hetki/internal/status/daemon"
 	ui "github.com/MuhametSmaili/hetki/internal/tui"
 	"github.com/MuhametSmaili/hetki/internal/tui/list"
 )
@@ -28,7 +28,7 @@ type LiveAdapter struct {
 	cached            Backend
 	index             itemIndex
 	input             *projectionInput // Owned and immutable between successful loads.
-	statusServer      observe.Server
+	statusTarget      daemon.Target    // Nil when the backend does not track status.
 	statusErr         error
 	projection        ui.ViewMode
 	frecency          *frecency.Store

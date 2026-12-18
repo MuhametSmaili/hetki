@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/MuhametSmaili/hetki/internal/backend"
-	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 	"github.com/MuhametSmaili/hetki/internal/status"
 	"github.com/MuhametSmaili/hetki/internal/status/daemon"
 	ui "github.com/MuhametSmaili/hetki/internal/tui"
@@ -15,18 +14,18 @@ import (
 
 type projectionStatusBackend struct {
 	stubBackend
-	server       observe.Server
+	target       daemon.Target
 	statusErr    error
 	afterQuery   func()
 	limitedCalls int
 }
 
-func (b *projectionStatusBackend) QueryStatusState(context.Context) (backend.StateResult, observe.Server, error) {
+func (b *projectionStatusBackend) QueryStatusState(context.Context) (backend.StateResult, daemon.Target, error) {
 	b.queryCalls++
 	if b.afterQuery != nil {
 		b.afterQuery()
 	}
-	return b.state, b.server, b.statusErr
+	return b.state, b.target, b.statusErr
 }
 
 func (b *projectionStatusBackend) QueryStateLimited(ctx context.Context) (backend.StateResult, error) {
@@ -128,27 +127,27 @@ func TestToggleDistinguishesUnloadedAndEmptyState(t *testing.T) {
 }
 
 func TestInvalidRefreshPreservesProjectionInputAndStatusMetadata(t *testing.T) {
-	server := observe.Server{PID: 123, Birth: "original", Started: 1}
+	target := fakeTarget{id: "original"}
 	state := liveState()
 	values, err := status.NewSnapshot(map[status.PaneRef]status.Value{
-		{Server: server.Identity(), ID: "%1", Generation: "pane"}: {State: status.Unknown},
+		{Server: target.Identity(), ID: "%1", Generation: "pane"}: {State: status.Unknown},
 	})
 	require.NoError(t, err)
 	view := daemon.View{Values: values, Locations: []daemon.Location{{Session: "$1", Window: "@1", Pane: "%1"}}}
-	b := &projectionStatusBackend{state: state, server: server}
+	b := &projectionStatusBackend{state: state, target: target}
 	adapter := newLiveAdapter(func() (Backend, error) { return b, nil }, nil, nil)
 	initial, err := adapter.Load(t.Context(), ui.ViewFlat)
 	require.NoError(t, err)
 	bindings := adapter.bindStatusView(view)
 	require.NotEmpty(t, bindings)
 	// A successful fallback query must not publish its status error if projection fails.
-	b.statusErr = observe.ErrServerChanged
+	b.statusErr = errors.New("status server changed")
 	b.state.Sessions = append(b.state.Sessions, b.state.Sessions[0])
 
 	_, err = adapter.Execute(t.Context(), ui.ActionRequest{ActionID: ui.ActionRefresh, ItemID: initial.Items[0].ID})
 
 	require.Error(t, err)
-	require.Equal(t, server, adapter.statusServer)
+	require.Equal(t, daemon.Target(target), adapter.statusTarget)
 	require.Equal(t, bindings, adapter.bindStatusView(view))
 	reader, statusErr := adapter.OpenStatus(t.Context())
 	require.NoError(t, statusErr)
@@ -159,7 +158,7 @@ func TestInvalidRefreshPreservesProjectionInputAndStatusMetadata(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result.Snapshot.Items, 1, "failed refresh must not replace the cached input")
 	require.Equal(t, "core", result.Snapshot.Items[0].Primary)
-	require.Equal(t, server, adapter.statusServer)
+	require.Equal(t, daemon.Target(target), adapter.statusTarget)
 	require.Equal(t, 3, b.queryCalls, "initial status query, then failed refresh with fallback; no toggle query")
 }
 
@@ -171,7 +170,7 @@ func TestCanceledSnapshotPreparationPreservesLastGoodState(t *testing.T) {
 			adapter := newLiveAdapter(func() (Backend, error) { return b, nil }, nil, nil)
 			initial, err := adapter.Load(t.Context(), ui.ViewFlat)
 			require.NoError(t, err)
-			b.server = observe.Server{PID: 123, Birth: "replacement", Started: 2}
+			b.target = fakeTarget{id: "replacement"}
 			b.statusErr = nil
 			b.state = backend.StateResult{}
 			ctx, cancel := context.WithCancel(t.Context())
@@ -191,7 +190,7 @@ func TestCanceledSnapshotPreparationPreservesLastGoodState(t *testing.T) {
 
 			require.ErrorIs(t, err, context.Canceled)
 			require.Equal(t, ui.ViewFlat, adapter.projection)
-			require.Zero(t, adapter.statusServer)
+			require.Nil(t, adapter.statusTarget)
 			reader, statusErr := adapter.OpenStatus(t.Context())
 			require.Nil(t, reader)
 			require.ErrorIs(t, statusErr, statusFailure)
@@ -204,7 +203,7 @@ func TestCanceledSnapshotPreparationPreservesLastGoodState(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, rebound.Snapshot.Items, 1)
 			require.Equal(t, "core", rebound.Snapshot.Items[0].Primary)
-			require.Zero(t, adapter.statusServer)
+			require.Nil(t, adapter.statusTarget)
 			require.ErrorIs(t, adapter.statusErr, statusFailure)
 			require.Equal(t, queries, b.queryCalls)
 		})
