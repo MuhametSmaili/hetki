@@ -6,7 +6,6 @@ import (
 
 	appshared "github.com/MuhametSmaili/hetki/internal/app"
 	"github.com/MuhametSmaili/hetki/internal/backend"
-	"github.com/MuhametSmaili/hetki/internal/converter"
 	"github.com/MuhametSmaili/hetki/internal/logger"
 	"github.com/MuhametSmaili/hetki/internal/manifest"
 	"github.com/MuhametSmaili/hetki/internal/plan"
@@ -109,16 +108,16 @@ func (s Service) detectBackend() (Backend, error) {
 }
 
 func buildPlan(ctx context.Context, b Backend, workspace *manifest.Workspace, opts Options) (*plan.Plan, error) {
-	desired := converter.ManifestToState(workspace)
+	desired := state.FromManifest(workspace)
 
 	result, err := b.QueryState(ctx)
 	if err != nil {
 		return nil, appshared.WithHint(fmt.Errorf("failed to query backend state: %w", err), "Check access to the tmux server and retry.")
 	}
-	actual := converter.BackendResultToState(result)
+	actual := stateFromBackend(result)
 
 	diff := state.Compare(desired, actual, b.LayoutsMatch)
-	planDiff := converter.StateDiffToPlanDiff(diff, desired, actual)
+	planDiff := plan.FromStateDiff(diff, desired, actual)
 
 	strategy := selectStrategy(opts)
 	p := strategy.Plan(planDiff)

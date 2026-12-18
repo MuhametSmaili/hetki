@@ -62,13 +62,11 @@ linters:
     depguard:
       rules:
         # Domain and UI packages stay independent of services and backends.
-        # converter maps backend results into domain state for the services.
         core-layers:
           files:
             - "**/internal/**"
             - "!**/internal/app/**"
             - "!**/internal/backend/**"
-            - "!**/internal/converter/**"
             - "!$test"
           deny:
             - pkg: github.com/MuhametSmaili/hetki/internal/app
