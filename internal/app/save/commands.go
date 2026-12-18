@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/MuhametSmaili/hetki/internal/converter"
 	"github.com/MuhametSmaili/hetki/internal/manifest"
 	"github.com/MuhametSmaili/hetki/internal/state"
 )
@@ -18,8 +17,8 @@ func preserveCommands(existing, incoming *manifest.Workspace, validateLayout fun
 	if err != nil {
 		return err
 	}
-	saved := converter.ManifestToState(existing)
-	observed := converter.ManifestToState(normalized)
+	saved := state.FromManifest(existing)
+	observed := state.FromManifest(normalized)
 
 	for i := range incoming.Sessions {
 		session := &incoming.Sessions[i]

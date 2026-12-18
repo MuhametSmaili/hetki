@@ -10,7 +10,10 @@
 // toolchain records, when it records them.
 package buildinfo
 
-import "runtime/debug"
+import (
+	"runtime/debug"
+	"sync"
+)
 
 // Empty means that neither the linker nor the toolchain provided a value, so an
 // explicit "dev" or "unknown" from the linker is kept as is.
@@ -20,11 +23,15 @@ var (
 	date    string
 )
 
-func init() {
-	if info, ok := debug.ReadBuildInfo(); ok {
-		version, commit = resolve(version, commit, info)
+// resolved reads the toolchain build info once, on first use.
+var resolved = sync.OnceValues(func() (string, string) {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return version, commit
 	}
-}
+
+	return resolve(version, commit, info)
+})
 
 // resolve keeps linker-provided values and fills only the empty ones.
 func resolve(version, commit string, info *debug.BuildInfo) (string, string) {
@@ -43,10 +50,16 @@ func resolve(version, commit string, info *debug.BuildInfo) (string, string) {
 }
 
 // Version is the release tag or module version, or "dev" when neither is known.
-func Version() string { return orDefault(version, "dev") }
+func Version() string {
+	version, _ := resolved()
+	return orDefault(version, "dev")
+}
 
 // Commit is the source revision, or "unknown".
-func Commit() string { return orDefault(commit, "unknown") }
+func Commit() string {
+	_, commit := resolved()
+	return orDefault(commit, "unknown")
+}
 
 // Date is the build or commit date, or "unknown".
 func Date() string { return orDefault(date, "unknown") }

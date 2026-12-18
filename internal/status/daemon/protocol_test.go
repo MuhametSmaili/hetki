@@ -269,3 +269,7 @@ func FuzzReadFrame(f *testing.F) {
 		}
 	})
 }
+
+func (c *Client) exchange(conn net.Conn, action string) (reply, error) {
+	return c.exchangeRequest(conn, request{Version: protocolVersion, Server: c.server, Action: action})
+}

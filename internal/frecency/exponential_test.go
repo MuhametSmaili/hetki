@@ -30,7 +30,7 @@ func TestStoreRevisitAddsOneToDecayedHistory(t *testing.T) {
 			err := store.Record(t.Context(), "/repo", "work")
 
 			require.NoError(t, err)
-			records, err := store.Load()
+			records, err := store.LoadContext(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, []Record{{Path: "/repo", Session: "work", Rank: tc.want, LastUsed: now.Unix()}}, records)
 		})
@@ -56,7 +56,7 @@ func TestStoreClockRollbackRebasesVisitsSoTheyResumeDecaying(t *testing.T) {
 			err := store.Record(t.Context(), "/repo", "work")
 
 			require.NoError(t, err)
-			records, err := store.Load()
+			records, err := store.LoadContext(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, []Record{{Path: "/repo", Session: "work", Rank: 5, LastUsed: now.Unix()}}, records)
 			twoWeeksLater := now.Add(14 * 24 * time.Hour)
@@ -66,7 +66,7 @@ func TestStoreClockRollbackRebasesVisitsSoTheyResumeDecaying(t *testing.T) {
 			err = store.Record(t.Context(), "/repo", "work")
 
 			require.NoError(t, err)
-			records, err = store.Load()
+			records, err = store.LoadContext(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, []Record{{Path: "/repo", Session: "work", Rank: 2.25, LastUsed: twoWeeksLater.Unix()}}, records)
 		})
@@ -103,7 +103,7 @@ func TestStoreRankSaturatesAtLimit(t *testing.T) {
 	err := store.Record(t.Context(), "/repo", "work")
 
 	require.NoError(t, err)
-	records, err := store.Load()
+	records, err := store.LoadContext(t.Context())
 	require.NoError(t, err)
 	require.InDelta(t, 10000.0, records[0].Rank, 1e-12)
 }

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MuhametSmaili/hetki/internal/app/statusobserver"
+	"github.com/MuhametSmaili/hetki/internal/backend/tmux/statusobserver"
 	"github.com/MuhametSmaili/hetki/internal/testenv"
 	ui "github.com/MuhametSmaili/hetki/internal/tui"
 	"github.com/MuhametSmaili/hetki/internal/tui/list"
@@ -28,8 +28,7 @@ func BenchmarkNativePickerSnapshot(b *testing.B) {
 	out, err := build.CombinedOutput()
 	require.NoError(b, err, "%s", out)
 	native, _, _ := pickerDaemonFixture(b)
-	server, err := native.StatusServer(b.Context())
-	require.NoError(b, err)
+	server := resolveStatusServer(b)
 	_, err = statusobserver.EnsureDaemon(b.Context(), server, executable)
 	require.NoError(b, err)
 

@@ -32,14 +32,6 @@ type Service struct {
 	Notice string
 }
 
-func NewService(detectBackend func() (Backend, error)) Service {
-	return Service{
-		Driver:  NewLiveAdapter(detectBackend),
-		Options: ui.DefaultOptions(),
-		RunUI:   ui.Run,
-	}
-}
-
 func (s Service) Run(ctx context.Context) error {
 	s, err := s.resolveOptions()
 	if err != nil {

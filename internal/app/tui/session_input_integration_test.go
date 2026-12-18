@@ -50,8 +50,6 @@ func TestNativeSessionFormPrefillsSelectionAndCreatesInChosenDirectory(t *testin
 	run("set-option", "-g", "default-shell", "/bin/sh")
 	run("new-session", "-d", "-s", "selected", "-c", selected, "/bin/sh", "-c", "exec sleep 60")
 	selectedID := run("display-message", "-p", "-t", "selected:", "#{session_id}")
-	workspace := filepath.Join(root, "workspace.yaml")
-	run("set-option", "-t", "origin", "@hetki_workspace_path", workspace)
 	pid := run("display-message", "-p", "#{pid}")
 	pane := run("display-message", "-p", "-t", "origin:", "#{pane_id}")
 	t.Setenv("TMUX", fmt.Sprintf("%s,%s,0", socket, pid))
@@ -85,10 +83,10 @@ func TestNativeSessionFormPrefillsSelectionAndCreatesInChosenDirectory(t *testin
 	require.NotNil(t, result.Snapshot)
 	require.False(t, result.SelectItemID.IsZero())
 	require.Empty(t, result.Navigation)
-	actual := run("display-message", "-p", "-t", "created:", "#{pane_current_path}|#{@hetki_workspace_path}")
+	actual := run("display-message", "-p", "-t", "created:", "#{pane_current_path}")
 	resolved, err := filepath.EvalSymlinks(chosen)
 	require.NoError(t, err)
-	require.Equal(t, resolved+"|"+workspace, actual)
+	require.Equal(t, resolved, actual)
 
 	_, err = adapter.Execute(ctx, ui.ActionRequest{
 		ActionID: ui.ActionCreateSession, Values: map[string]string{sessionNameField: "created", sessionDirectoryField: chosen},

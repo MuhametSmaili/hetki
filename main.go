@@ -1,11 +1,14 @@
 package main
 
 import (
-	"github.com/MuhametSmaili/hetki/cmd"
+	"context"
+	"os"
 
-	_ "github.com/MuhametSmaili/hetki/internal/backend/tmux"
+	"github.com/MuhametSmaili/hetki/cmd"
 )
 
 func main() {
-	cmd.Execute()
+	if err := cmd.Execute(context.Background()); err != nil {
+		os.Exit(1)
+	}
 }

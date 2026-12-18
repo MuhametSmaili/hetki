@@ -118,7 +118,7 @@ func buildDaemonExecutable(t *testing.T) string {
 	defer cancel()
 
 	args := append([]string{"build", "-race"}, testenv.BuildFlags()...)
-	args = append(args, "-o", path, "../../..")
+	args = append(args, "-o", path, "../../../..")
 	command := exec.CommandContext(ctx, "go", args...)
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/MuhametSmaili/hetki/internal/backend"
-	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 	"github.com/MuhametSmaili/hetki/internal/status"
 	"github.com/MuhametSmaili/hetki/internal/status/daemon"
 	ui "github.com/MuhametSmaili/hetki/internal/tui"
@@ -20,13 +19,13 @@ import (
 
 func TestCachedLocationsRebindLinkedRowsAndRespawns(t *testing.T) {
 	state := linkedPaneState()
-	server := observe.Server{PID: 123, Birth: "fixture", Started: 1}
-	b := &projectionStatusBackend{state: state, server: server}
+	target := fakeTarget{id: "fixture"}
+	b := &projectionStatusBackend{state: state, target: target}
 	adapter := newLiveAdapter(func() (Backend, error) { return b, nil }, nil, nil)
 
 	_, err := adapter.Load(t.Context(), ui.ViewTree)
 	require.NoError(t, err)
-	ref := status.PaneRef{Server: server.Identity(), ID: "%1", Generation: "respawned"}
+	ref := status.PaneRef{Server: target.Identity(), ID: "%1", Generation: "respawned"}
 	values, err := status.NewSnapshot(map[status.PaneRef]status.Value{ref: {State: status.Blocked, ValidUntil: time.Now().Add(time.Minute)}})
 	require.NoError(t, err)
 	view := daemon.View{Values: values, Locations: []daemon.Location{
@@ -75,8 +74,22 @@ func TestCachedLocationsRebindLinkedRowsAndRespawns(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ui.StatusBindings{destinationItemID("$1", "@99", "%1"): {ref}}, adapter.bindStatusView(view))
 
-	adapter.statusServer.Birth = "replacement server"
+	adapter.statusTarget = fakeTarget{id: "replacement server"}
 	require.Empty(t, adapter.bindStatusView(view), "reused backend IDs must not bind another server's evidence")
+}
+
+// fakeTarget is a status daemon target that never starts a daemon.
+type fakeTarget struct {
+	id          string
+	validateErr error
+}
+
+func (t fakeTarget) Identity() string { return t.id }
+
+func (t fakeTarget) Validate(context.Context) error { return t.validateErr }
+
+func (t fakeTarget) Connect(context.Context) (*daemon.Client, error) {
+	return nil, errors.New("fake status target has no daemon")
 }
 
 type openingStatusDriver struct {
@@ -115,17 +128,15 @@ type replacedServerBackend struct {
 	stubBackend
 }
 
-func (b *replacedServerBackend) QueryStatusState(context.Context) (backend.StateResult, observe.Server, error) {
-	return backend.StateResult{}, observe.Server{}, observe.ErrServerChanged
-}
+var errReplacedServer = errors.New("status server replaced during query")
 
-func (b *replacedServerBackend) QueryStateLimited(ctx context.Context) (backend.StateResult, error) {
-	return b.QueryState(ctx)
+func (b *replacedServerBackend) QueryStatusState(context.Context) (backend.StateResult, daemon.Target, error) {
+	return backend.StateResult{}, nil, errReplacedServer
 }
 
 func TestOpeningStatusDefersDaemonWorkUntilRead(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		adapter := &LiveAdapter{statusServer: observe.Server{PID: -1}}
+		adapter := &LiveAdapter{statusTarget: fakeTarget{validateErr: errors.New("invalid server descriptor")}}
 
 		reader, err := adapter.OpenStatus(t.Context())
 
@@ -149,7 +160,7 @@ func TestOpeningStatusDefersDaemonWorkUntilRead(t *testing.T) {
 
 func TestDaemonReaderWaitHonorsCancellation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		reader := newDaemonReader(t.Context(), observe.Server{})
+		reader := newDaemonReader(t.Context(), fakeTarget{})
 		reader.start.Do(func() {}) // Keep the subscription goroutine from starting.
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -175,7 +186,7 @@ func TestServerReplacementDuringLoadDisablesStatusBinding(t *testing.T) {
 
 	require.NoError(t, loadErr, "browsing does not depend on status startup")
 	require.Nil(t, reader)
-	require.ErrorIs(t, statusErr, observe.ErrServerChanged)
+	require.ErrorIs(t, statusErr, errReplacedServer)
 }
 
 type scriptedSubscription struct {
@@ -202,7 +213,7 @@ func (s *scriptedSubscription) Close() error {
 func TestDaemonReaderBacksOffAndResetsAfterAFrame(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
-		reader := newDaemonReader(ctx, observe.Server{})
+		reader := newDaemonReader(ctx, fakeTarget{})
 		start := time.Now()
 		var attempts []time.Duration
 		failure := errors.New("daemon unavailable")
@@ -229,7 +240,7 @@ func TestDaemonReaderKeepsSubscriptionAfterUnavailableFrame(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		reader := newDaemonReader(ctx, observe.Server{})
+		reader := newDaemonReader(ctx, fakeTarget{})
 		opened := 0
 		reader.open = func(context.Context) (subscription, error) {
 			opened++
@@ -246,4 +257,13 @@ func TestDaemonReaderKeepsSubscriptionAfterUnavailableFrame(t *testing.T) {
 		cancel()
 		reader.wait()
 	})
+}
+
+// bindStatusView binds view under the adapter lock, as status delivery does.
+func (a *LiveAdapter) bindStatusView(view daemon.View) ui.StatusBindings {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	bindings, _ := a.bindStatusViewLocked(view)
+	return bindings
 }

@@ -396,3 +396,7 @@ func BenchmarkProjectFlatRankTenThousandPanes(b *testing.B) {
 		}
 	}
 }
+
+func projectFlat(result backend.StateResult, homeDir string) (list.Snapshot, itemIndex, error) {
+	return projectFlatRanked(result, homeDir, frecency.Scores{})
+}

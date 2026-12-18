@@ -47,21 +47,10 @@ func (a *LiveAdapter) submitSession(ctx context.Context, request ui.ActionReques
 		return ui.ActionResult{}, fmt.Errorf("failed to detect backend: %w", err)
 	}
 	actions := []backend.Action{backend.CreateSessionAction{Name: name, Path: path}}
-	workspacePath, err := activeWorkspacePath(ctx, b)
-	if err != nil {
-		return ui.ActionResult{}, err
-	}
-	if workspacePath != "" {
-		actions = append(actions, backend.SetSessionOptionAction{Session: name, Key: backend.WorkspacePathOption, Value: workspacePath})
-	}
 	if err := b.Apply(ctx, actions); err != nil {
 		return ui.ActionResult{}, fmt.Errorf("create session %q: %w", name, err)
 	}
-	message := "created session " + name
-	if workspacePath != "" {
-		message += " (workspace linked)"
-	}
-	return a.refreshAfter(ctx, message, func(snapshot list.Snapshot, index itemIndex) list.ItemID {
+	return a.refreshAfter(ctx, "created session "+name, func(snapshot list.Snapshot, index itemIndex) list.ItemID {
 		return firstMatchingItem(snapshot, index, func(item liveItem) bool {
 			return item.SessionName == name
 		})
@@ -173,21 +162,4 @@ func (a *LiveAdapter) refreshAfter(ctx context.Context, message string, selectIt
 		return ui.ActionResult{}, err
 	}
 	return ui.ActionResult{Message: message, Snapshot: &snapshot, SelectItemID: selectItem(snapshot, a.index)}, nil
-}
-
-func workspacePathForSession(sessions []backend.Session, sessionName string) string {
-	for _, session := range sessions {
-		if session.Name == sessionName {
-			return session.WorkspacePath
-		}
-	}
-	return ""
-}
-
-func activeWorkspacePath(ctx context.Context, b Backend) (string, error) {
-	state, err := b.QueryState(ctx)
-	if err != nil {
-		return "", fmt.Errorf("failed to query sessions for workspace inheritance: %w", err)
-	}
-	return strings.TrimSpace(workspacePathForSession(state.Sessions, state.Active.Session)), nil
 }

@@ -160,7 +160,7 @@ func (f navigationFixture) clientTarget(t *testing.T, name string) backend.Targe
 
 func (f navigationFixture) observe(t *testing.T) (*observe.Connection, string) {
 	t.Helper()
-	server, err := f.backend.StatusServer(f.ctx)
+	server, err := observe.ResolveServer(f.ctx, f.backend.client)
 	require.NoError(t, err)
 	connection, err := observe.Open(f.ctx, server, f.source.SessionID)
 	require.NoError(t, err)

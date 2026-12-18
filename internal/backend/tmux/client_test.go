@@ -74,7 +74,7 @@ func TestRunQuery(t *testing.T) {
 	}{
 		{
 			name:   "success",
-			output: "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim|",
+			output: "0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim",
 			want: LoadStateResult{
 				Sessions: []Session{{ID: "$1", Name: "dev", Windows: []Window{{ID: "@1", Name: "editor", Index: 0, Path: "~/code", Layout: "layout-a", Active: true, Panes: []Pane{{ID: "%1", Index: 0, Path: "~/code", Command: "vim", Active: true}}}}}},
 			},
@@ -89,7 +89,7 @@ func TestRunQuery(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mock := &MockClient{
-				RunFunc: func(context.Context, ...string) (string, error) {
+				RunLimitedFunc: func(context.Context, int, ...string) (string, error) {
 					return tt.output, tt.runErr
 				},
 			}
@@ -107,7 +107,7 @@ func TestRunQuery(t *testing.T) {
 }
 
 func TestRunQueryPreservesExecutionErrorWhenOutputIsMalformed(t *testing.T) {
-	mock := &MockClient{RunFunc: func(context.Context, ...string) (string, error) {
+	mock := &MockClient{RunLimitedFunc: func(context.Context, int, ...string) (string, error) {
 		return "malformed", io.ErrUnexpectedEOF
 	}}
 
@@ -139,8 +139,8 @@ func TestClientCancellationPreservesCauses(t *testing.T) {
 		{"execute", func(ctx context.Context, c *client) error {
 			return c.Execute(ctx, shellAction{})
 		}, "", true},
-		{"interrupted limited state", func(ctx context.Context, c *client) error {
-			_, err := (&TmuxBackend{client: c}).QueryStateLimited(ctx)
+		{"interrupted state", func(ctx context.Context, c *client) error {
+			_, err := (&TmuxBackend{client: c}).QueryState(ctx)
 			return err
 		}, "", true},
 		{"interrupted query", runQuery, "", true},

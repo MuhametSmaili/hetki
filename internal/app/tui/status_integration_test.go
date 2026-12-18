@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux"
+	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
+	"github.com/MuhametSmaili/hetki/internal/backend/tmux/statusobserver"
 	"github.com/MuhametSmaili/hetki/internal/buildinfo"
 	"github.com/MuhametSmaili/hetki/internal/status"
 	"github.com/MuhametSmaili/hetki/internal/status/daemon"
@@ -303,7 +305,7 @@ func buildPickerExecutable(t *testing.T) string {
 	return executable
 }
 
-func pickerDaemonFixture(t testing.TB) (*tmux.TmuxBackend, *daemon.Client, func(...string) string) {
+func pickerDaemonFixture(t testing.TB) (statusobserver.Backend, *daemon.Client, func(...string) string) {
 	t.Helper()
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("tmux is required")
@@ -346,8 +348,7 @@ source:
 `), 0600))
 	b, err := tmux.NewBackend()
 	require.NoError(t, err)
-	server, err := b.StatusServer(t.Context())
-	require.NoError(t, err)
+	server := resolveStatusServer(t)
 	client, err := daemon.Connect(server.Identity())
 	require.NoError(t, err)
 	relative, err := filepath.Rel(dir, client.LogPath())
@@ -365,7 +366,7 @@ source:
 			t.Errorf("picker daemon teardown: %v", err)
 		}
 	})
-	return b, client, run
+	return statusobserver.Backend{TmuxBackend: b}, client, run
 }
 
 type pickerOutput struct {
@@ -431,4 +432,15 @@ func runPickerPTY(t *testing.T, executable string, client *daemon.Client) {
 	_, err = input.Write([]byte{3})
 	require.NoError(t, err)
 	require.NoError(t, awaitChannel(t, done))
+}
+
+// resolveStatusServer resolves the tmux server selected by the fixture's
+// environment, as the picker does.
+func resolveStatusServer(t testing.TB) observe.Server {
+	t.Helper()
+	client, err := tmux.New()
+	require.NoError(t, err)
+	server, err := observe.ResolveServer(t.Context(), client)
+	require.NoError(t, err)
+	return server
 }

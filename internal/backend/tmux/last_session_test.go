@@ -13,10 +13,10 @@ func TestLastSessionMarkerUsesOneStateBatch(t *testing.T) {
 	t.Setenv("TMUX_PANE", "%1")
 	calls := 0
 	output := "0\n0\n" +
-		"$1|current|@1|main|0|layout|0|1|%1|0|1|/current|sh||100|0|/bin/sh\n" +
-		"$2|last\\|name|@2|editor|0|layout|0|1|%2|0|1|/last|sh||101|0|/bin/sh\n" +
+		"$1|current|@1|main|0|layout|0|1|%1|0|1|/current|sh|100|0|/bin/sh\n" +
+		"$2|last\\|name|@2|editor|0|layout|0|1|%2|0|1|/last|sh|101|0|/bin/sh\n" +
 		"client|$1|%1|last\\|name|0|owner|100|1\nclient|$2|%2|current|0|other|200|1\nclient|$1|%1||1|observer|300|1\n"
-	b := &TmuxBackend{client: &MockClient{RunFunc: func(_ context.Context, args ...string) (string, error) {
+	b := &TmuxBackend{client: &MockClient{RunLimitedFunc: func(_ context.Context, _ int, args ...string) (string, error) {
 		calls++
 		require.Contains(t, args, "list-panes")
 		require.Contains(t, args, "list-clients")

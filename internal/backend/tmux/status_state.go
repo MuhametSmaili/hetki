@@ -10,9 +10,9 @@ import (
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 )
 
-// QueryStatusState gets the picker rows and the server details in one tmux
+// QueryStateAndServer gets the picker rows and the server details in one tmux
 // request. Thus both describe the same server.
-func (b *TmuxBackend) QueryStatusState(ctx context.Context) (backend.StateResult, observe.Server, error) {
+func (b *TmuxBackend) QueryStateAndServer(ctx context.Context) (backend.StateResult, observe.Server, error) {
 	query := LoadStateQuery{IncludeClients: isInsideTmux(), IncludeProgramInfo: true}
 	runner := stateQueryRunner{client: b.client, query: query}
 	server, err := observe.ResolveServer(ctx, &runner)

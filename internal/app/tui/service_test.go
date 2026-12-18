@@ -93,7 +93,7 @@ func TestServicePassesResolvedOptionsAndInitialView(t *testing.T) {
 
 	require.NoError(t, service.Run(t.Context()))
 	require.Equal(t, 1, driver.loads)
-	require.Equal(t, ui.DefaultOptions(), NewService(nil).Options)
+	require.Equal(t, ui.DefaultOptions(), newTestService(nil).Options)
 }
 
 func TestServiceRejectsInvalidOptionsBeforeLoadOrUI(t *testing.T) {
@@ -344,5 +344,13 @@ func TestServiceClassifiesBubbleTeaExitErrors(t *testing.T) {
 			}
 			require.ErrorIs(t, err, test.wantErr)
 		})
+	}
+}
+
+func newTestService(detectBackend func() (Backend, error)) Service {
+	return Service{
+		Driver:  NewLiveAdapter(detectBackend),
+		Options: ui.DefaultOptions(),
+		RunUI:   ui.Run,
 	}
 }

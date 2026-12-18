@@ -7,7 +7,7 @@ LDFLAGS := -X 'github.com/MuhametSmaili/hetki/internal/buildinfo.version=$(VERSI
            -X 'github.com/MuhametSmaili/hetki/internal/buildinfo.commit=$(COMMIT)' \
            -X 'github.com/MuhametSmaili/hetki/internal/buildinfo.date=$(DATE)'
 
-INTEGRATION_PACKAGES := ./internal/backend/tmux ./internal/app/start ./internal/app/tui ./internal/app/statusobserver
+INTEGRATION_PACKAGES := ./internal/backend/tmux ./internal/app/start ./internal/app/tui ./internal/backend/tmux/statusobserver
 
 build:
 	go build -ldflags "$(LDFLAGS)" -o hetki .

@@ -40,7 +40,6 @@ func (s *stubBackend) LayoutsMatch(desired, actual string) bool     { return des
 func (s *stubBackend) LayoutPreset(observed string) (string, error) { return observed, nil }
 func (s *stubBackend) ValidateObservedLayout(string) error          { return nil }
 
-func (s *stubBackend) Name() string { return "stub" }
 func (s *stubBackend) CapturePane(context.Context, backend.Target) (string, error) {
 	panic("unexpected pane capture")
 }
@@ -91,7 +90,7 @@ func resetCommandGlobals() {
 func withStubBackend(t *testing.T, stub backend.Backend) {
 	t.Helper()
 	previous := detectBackend
-	detectBackend = func(name ...string) (backend.Backend, error) {
+	detectBackend = func() (backend.Backend, error) {
 		return stub, nil
 	}
 	t.Cleanup(func() {

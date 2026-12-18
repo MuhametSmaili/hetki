@@ -83,14 +83,9 @@ func DefaultPath() (string, error) {
 	return filepath.Join(home, ".local", "state", "hetki", "frecency-v2.json"), nil
 }
 
-// Load reads and validates history in key order.
-// A missing file gives empty history.
-// Load returns all other read or validation errors.
-func (s *Store) Load() ([]Record, error) {
-	return s.LoadContext(context.Background())
-}
-
-// LoadContext reads history and checks for cancellation between file and decode operations.
+// LoadContext reads and validates history in key order, checking for
+// cancellation between file and decode operations. A missing file gives empty
+// history; all other read or validation errors are returned.
 func (s *Store) LoadContext(ctx context.Context) ([]Record, error) {
 	if ctx == nil {
 		return nil, errors.New("load frecency state: nil context")
@@ -613,10 +608,6 @@ func (s *Store) preserveInvalid(now time.Time) (string, error) {
 		return candidate, nil
 	}
 	return "", errors.New("no unused timestamped recovery path")
-}
-
-func (s *Store) write(records []Record) error {
-	return s.writeContext(context.Background(), records)
 }
 
 func (s *Store) writeContext(ctx context.Context, records []Record) error {

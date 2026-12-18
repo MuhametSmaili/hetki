@@ -68,7 +68,7 @@ func TestStoreRecordDoesNotAgeUnrelatedKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	records, err := store.Load()
+	records, err := store.LoadContext(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestStoreRecordKeepsOneExactRawKeyAndAddsOne(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	records, err := store.Load()
+	records, err := store.LoadContext(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestStoreLoadStrictValidationAndBounds(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tt.data), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := NewStore(path).Load(); err == nil {
+			if _, err := NewStore(path).LoadContext(t.Context()); err == nil {
 				t.Fatal("Load() succeeded, want validation error")
 			}
 		})
@@ -170,7 +170,7 @@ func TestStoreLoadStrictValidationAndBounds(t *testing.T) {
 		if err := file.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := NewStore(path).Load(); err == nil {
+		if _, err := NewStore(path).LoadContext(t.Context()); err == nil {
 			t.Fatal("Load() accepted oversized JSON")
 		}
 	})
@@ -192,7 +192,7 @@ func TestStoreLoadUnicodeEscapes(t *testing.T) {
 			data := `{"version":2,"records":[{"path":"` + tc.path + `","session":"work","rank":1,"last_used":1}]}`
 			require.NoError(t, os.WriteFile(path, []byte(data), 0600))
 
-			records, err := NewStore(path).Load()
+			records, err := NewStore(path).LoadContext(t.Context())
 
 			require.NoError(t, err)
 			require.Equal(t, []Record{{Path: tc.want, Session: "work", Rank: 1, LastUsed: 1}}, records)
@@ -215,7 +215,7 @@ func TestStoreCorruptAndUnknownRecovery(t *testing.T) {
 			require.NoError(t, os.WriteFile(path, tt.data, 0600))
 			store := NewStore(path)
 			store.now = func() time.Time { return time.Unix(123, 456) }
-			_, err := store.Load()
+			_, err := store.LoadContext(t.Context())
 			require.Error(t, err, "Load() succeeded on invalid state")
 
 			require.NoError(t, store.Record(context.Background(), "/repo", "work"))
@@ -226,7 +226,7 @@ func TestStoreCorruptAndUnknownRecovery(t *testing.T) {
 			got, err := os.ReadFile(backups[0])
 			require.NoError(t, err)
 			require.Equal(t, tt.data, got, "recovery bytes")
-			records, err := store.Load()
+			records, err := store.LoadContext(t.Context())
 			require.NoError(t, err)
 			require.Len(t, records, 1)
 			if records[0].Rank != 1 {
@@ -242,7 +242,7 @@ func TestStoreUnreadableRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := NewStore(path)
-	if _, err := store.Load(); err == nil {
+	if _, err := store.LoadContext(t.Context()); err == nil {
 		t.Skip("current user can read mode-000 files")
 	}
 
@@ -250,7 +250,7 @@ func TestStoreUnreadableRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := store.Load(); err != nil {
+	if _, err := store.LoadContext(t.Context()); err != nil {
 		t.Fatalf("clean state remains unreadable: %v", err)
 	}
 }
@@ -366,7 +366,7 @@ func TestStoreRejectsNonRegularStateAndLockFiles(t *testing.T) {
 		if err := syscall.Mkfifo(path, 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := NewStore(path).Load(); err == nil {
+		if _, err := NewStore(path).LoadContext(t.Context()); err == nil {
 			t.Fatal("Load() accepted a FIFO")
 		}
 	})
@@ -498,7 +498,7 @@ func TestDefaultStoreConcurrentWriters(t *testing.T) {
 		}
 	}
 
-	records, err := NewStore(path).Load()
+	records, err := NewStore(path).LoadContext(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -563,7 +563,7 @@ func writeStateFixture(t testing.TB, path string, records []Record) {
 		t.Fatal(err)
 	}
 	store := NewStore(path)
-	if err := store.write(records); err != nil {
+	if err := store.writeContext(t.Context(), records); err != nil {
 		t.Fatal(err)
 	}
 }

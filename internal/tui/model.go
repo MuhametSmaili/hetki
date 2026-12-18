@@ -80,6 +80,7 @@ const (
 	modeMenu    uiMode = "menu"
 )
 
+//nolint:recvcheck // Bubble Tea methods take values; pointer methods mutate the local copy inside Update.
 type model struct {
 	items           list.Model
 	view            ViewMode

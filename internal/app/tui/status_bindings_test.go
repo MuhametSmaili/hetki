@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/MuhametSmaili/hetki/internal/backend"
-	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 	"github.com/MuhametSmaili/hetki/internal/status"
 	"github.com/MuhametSmaili/hetki/internal/status/daemon"
 	ui "github.com/MuhametSmaili/hetki/internal/tui"
@@ -39,11 +38,11 @@ func (d statusTestDriver) OpenStatus(ctx context.Context) (*statusDelivery, erro
 func statusDeliveryFixture(t *testing.T) (*LiveAdapter, daemon.View) {
 	t.Helper()
 	now := time.Now()
-	server := observe.Server{PID: 123, Birth: "fixture", Started: 1}
-	b := &projectionStatusBackend{state: liveState(), server: server}
+	target := fakeTarget{id: "fixture"}
+	b := &projectionStatusBackend{state: liveState(), target: target}
 	adapter := newLiveAdapter(func() (Backend, error) { return b, nil }, nil, nil)
 
-	pane := status.PaneRef{Server: server.Identity(), ID: "%1", Generation: "birth"}
+	pane := status.PaneRef{Server: target.Identity(), ID: "%1", Generation: "birth"}
 	values, err := status.NewSnapshot(map[status.PaneRef]status.Value{
 		pane: {State: status.Blocked, ValidUntil: now.Add(time.Minute)},
 	})

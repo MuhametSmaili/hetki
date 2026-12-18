@@ -28,12 +28,6 @@ type TmuxBackend struct {
 	navigationClient clientIdentity
 }
 
-func init() {
-	backend.Register("tmux", func() (backend.Backend, error) {
-		return NewBackend()
-	})
-}
-
 func NewBackend() (*TmuxBackend, error) {
 	c, err := New()
 	if err != nil {
@@ -42,25 +36,9 @@ func NewBackend() (*TmuxBackend, error) {
 	return &TmuxBackend{client: c}, nil
 }
 
-func (b *TmuxBackend) Name() string {
-	return "tmux"
-}
-
+// QueryState acquires all sessions, windows and panes within the ordinary
+// state-query timeout and the output limits of RunQuery.
 func (b *TmuxBackend) QueryState(ctx context.Context) (backend.StateResult, error) {
-	return queryLiveState(ctx, func(ctx context.Context, args ...string) (string, error) {
-		return b.client.Run(ctx, args...)
-	})
-}
-
-// QueryStateLimited acquires picker inventory with at most 16 MiB of stdout,
-// 4 KiB of stderr and the ordinary state-query timeout.
-func (b *TmuxBackend) QueryStateLimited(ctx context.Context) (backend.StateResult, error) {
-	return queryLiveState(ctx, func(ctx context.Context, args ...string) (string, error) {
-		return b.client.RunLimited(ctx, stateOutputLimit, args...)
-	})
-}
-
-func queryLiveState(ctx context.Context, run func(context.Context, ...string) (string, error)) (backend.StateResult, error) {
 	if err := ctx.Err(); err != nil {
 		return backend.StateResult{}, err
 	}
@@ -68,9 +46,7 @@ func queryLiveState(ctx context.Context, run func(context.Context, ...string) (s
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	query := LoadStateQuery{IncludeClients: isInsideTmux(), IncludeProgramInfo: true}
-	output, err := run(ctx, query.Args()...)
-	result, err := parseQueryResult(query, output, err)
+	result, err := RunQuery(ctx, b.client, LoadStateQuery{IncludeClients: isInsideTmux(), IncludeProgramInfo: true})
 	return projectLiveState(ctx, result, err)
 }
 
@@ -115,12 +91,11 @@ func projectLiveState(ctx context.Context, result LoadStateResult, err error) (b
 			}
 		}
 		sessions[i] = backend.Session{
-			ID:            s.ID,
-			Name:          s.Name,
-			WorkspacePath: s.WorkspacePath,
-			DefaultShell:  s.DefaultShell,
-			Last:          currentClient.lastSession != "" && s.Name == currentClient.lastSession && s.ID != currentClient.sessionID,
-			Windows:       windows,
+			ID:           s.ID,
+			Name:         s.Name,
+			DefaultShell: s.DefaultShell,
+			Last:         currentClient.lastSession != "" && s.Name == currentClient.lastSession && s.ID != currentClient.sessionID,
+			Windows:      windows,
 		}
 	}
 
@@ -365,8 +340,6 @@ func staticAction(a backend.Action) (Action, error) {
 			return nil, err
 		}
 		return KillWindow{Target: action.WindowID}, nil
-	case backend.SetSessionOptionAction:
-		return SetSessionOption{Session: action.Session, Key: action.Key, Value: action.Value}, nil
 	default:
 		return nil, fmt.Errorf("unsupported backend action %T", a)
 	}

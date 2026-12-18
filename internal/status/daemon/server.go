@@ -96,7 +96,7 @@ func (d *daemon) accept(ctx context.Context, listener *net.UnixListener, workers
 		conn, err := listener.AcceptUnix()
 		if err != nil {
 			if ctx.Err() != nil {
-				return nil
+				return nil //nolint:nilerr // Accept fails because shutdown closed the listener.
 			}
 
 			return err

@@ -12,6 +12,7 @@ linters:
     # Error handling.
     - errcheck
     - errorlint
+    - nilerr
 
     # Bug classes.
     - gocritic
@@ -21,12 +22,18 @@ linters:
     - copyloopvar
     - durationcheck
     - exhaustive
+    - forbidigo
     - forcetypeassert
+    - gochecknoinits
     - misspell
     - nilnesserr
     - reassign
+    - recvcheck
     - unconvert
     - usestdlibvars
+
+    # Architecture.
+    - depguard
 
     # Modern Go idioms.
     - modernize
@@ -52,8 +59,60 @@ linters:
 
     - nolintlint
   settings:
+    depguard:
+      rules:
+        # Domain and UI packages stay independent of services and backends.
+        core-layers:
+          files:
+            - "**/internal/**"
+            - "!**/internal/app/**"
+            - "!**/internal/backend/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/MuhametSmaili/hetki/internal/app
+              desc: domain and UI packages must not depend on application services.
+            - pkg: github.com/MuhametSmaili/hetki/internal/backend
+              desc: domain and UI packages must not depend on terminal backends.
+        # cmd is the composition root; everything else uses internal/backend
+        # and daemon.Target. Integration tests may drive tmux directly.
+        tmux-composition:
+          files:
+            - "$all"
+            - "!**/cmd/**"
+            - "!**/main.go"
+            - "!**/internal/backend/tmux/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/MuhametSmaili/hetki/internal/backend/tmux
+              desc: only cmd composes the tmux backend; depend on internal/backend or daemon.Target.
+        # Services share code through internal/app or a lower package.
+        # Round-trip tests may combine services.
+        app-services:
+          files:
+            - "**/internal/app/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/MuhametSmaili/hetki/internal/app/
+              desc: application services must not depend on each other.
+        internal-not-cmd:
+          files:
+            - "**/internal/**"
+          deny:
+            - pkg: github.com/MuhametSmaili/hetki/cmd
+              desc: internal packages must not depend on the command layer.
     exhaustive:
       default-signifies-exhaustive: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^context\.(Background|TODO)$
+          msg: accept a context from the caller; only main creates the root context.
+        - pattern: ^os\.Exit$
+          msg: return an error; only main chooses the exit status.
+        - pattern: ^log\.(Fatal|Panic)(f|ln)?$
+          msg: return an error; these exit or panic.
+        - pattern: ^panic$
+          msg: return an error; panic only for programming errors, with a nolint reason.
     gocognit:
       min-complexity: 15
     gocritic:
@@ -78,7 +137,7 @@ linters:
     rules:
       # These files use table-driven step closures that take *testing.T but are
       # not helpers. Marking them with t.Helper() would hide the assertion line.
-      - path: '(internal/app/statusobserver/protocol_lifecycle_test|internal/app/tui/open_test|internal/state/sessions_test|internal/status/daemon/(executable|inspection|runtime)_test|internal/status/service/outcome_test|internal/tui/menu_update_test)\.go'
+      - path: '(internal/backend/tmux/statusobserver/protocol_lifecycle_test|internal/app/tui/open_test|internal/state/sessions_test|internal/status/daemon/(executable|inspection|runtime)_test|internal/status/service/outcome_test|internal/tui/menu_update_test)\.go'
         linters:
           - thelper
       # Tests assert on concrete result types; an unchecked assertion there is
@@ -86,6 +145,15 @@ linters:
       - path: '_test\.go'
         linters:
           - forcetypeassert
+          - forbidigo
+      # Process entry points own the root context and the exit status.
+      - path: '(^|/)main\.go$'
+        linters:
+          - forbidigo
+      # Cobra commands register their flags and subcommands in init.
+      - path: '^cmd/'
+        linters:
+          - gochecknoinits
 
 issues:
   # Report every finding; the defaults truncate output to 3 identical issues

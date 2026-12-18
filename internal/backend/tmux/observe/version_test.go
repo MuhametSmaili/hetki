@@ -26,6 +26,7 @@ func TestHeaderLayoutForAuditedVersions(t *testing.T) {
 		{"3.7b", headerCurrent},
 		{"3.7c", headerCurrent},
 		{"3.8", headerCurrent},
+		{"3.8a", headerCurrent},
 	}
 	for _, tc := range cases {
 		t.Run(tc.version, func(t *testing.T) {
@@ -45,7 +46,7 @@ func TestHeaderLayoutRejectsUnauditedVersions(t *testing.T) {
 		{"missing", ""},
 		{"below minimum", "3.1c"},
 		{"unknown patch", "3.2b"},
-		{"future patch", "3.8a"},
+		{"future patch", "3.8b"},
 		{"future minor", "3.9"},
 		{"double digit minor", "3.10"},
 		{"future major", "4.0"},

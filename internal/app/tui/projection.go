@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/MuhametSmaili/hetki/internal/backend"
-	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 	"github.com/MuhametSmaili/hetki/internal/frecency"
+	"github.com/MuhametSmaili/hetki/internal/status/daemon"
 	ui "github.com/MuhametSmaili/hetki/internal/tui"
 	"github.com/MuhametSmaili/hetki/internal/tui/list"
 )
@@ -98,18 +98,21 @@ func (a *LiveAdapter) publishSnapshot(ctx context.Context, prepared preparedSnap
 	a.projection = prepared.projection
 	a.index = prepared.index
 	a.input = prepared.input
-	a.statusServer, a.statusErr = prepared.input.state.server, prepared.input.state.statusErr
+	a.statusTarget, a.statusErr = prepared.input.state.target, prepared.input.state.statusErr
 	return nil
 }
 
 type liveStateResult struct {
 	backend.StateResult
-	server    observe.Server
+	target    daemon.Target
 	statusErr error
 }
 
+// statusStateProvider is a backend that can return its status daemon target
+// with the rows. QueryState is the fallback when that combined query fails.
 type statusStateProvider interface {
-	QueryStatusState(context.Context) (backend.StateResult, observe.Server, error)
+	QueryState(context.Context) (backend.StateResult, error)
+	QueryStatusState(context.Context) (backend.StateResult, daemon.Target, error)
 }
 
 func (a *LiveAdapter) queryState(ctx context.Context) (liveStateResult, error) {
@@ -131,9 +134,9 @@ func (a *LiveAdapter) queryState(ctx context.Context) (liveStateResult, error) {
 }
 
 func queryStatusState(ctx context.Context, provider statusStateProvider) (liveStateResult, error) {
-	state, server, statusErr := provider.QueryStatusState(ctx)
+	state, target, statusErr := provider.QueryStatusState(ctx)
 	if statusErr == nil {
-		return liveStateResult{StateResult: state, server: server}, nil
+		return liveStateResult{StateResult: state, target: target}, nil
 	}
 
 	var interrupted *backend.CanceledProcessError
@@ -144,14 +147,7 @@ func queryStatusState(ctx context.Context, provider statusStateProvider) (liveSt
 		return liveStateResult{}, fmt.Errorf("failed to query sessions: %w", errors.Join(statusErr, err))
 	}
 
-	bounded, ok := provider.(interface {
-		QueryStateLimited(context.Context) (backend.StateResult, error)
-	})
-	if !ok {
-		return liveStateResult{}, fmt.Errorf("status query failed and bounded fallback is unavailable: %w", statusErr)
-	}
-
-	result, err := bounded.QueryStateLimited(ctx)
+	result, err := provider.QueryState(ctx)
 	if err != nil {
 		return liveStateResult{}, fmt.Errorf("failed to query sessions: %w", errors.Join(statusErr, err))
 	}
@@ -160,7 +156,7 @@ func queryStatusState(ctx context.Context, provider statusStateProvider) (liveSt
 
 func (a *LiveAdapter) loadFrecency(ctx context.Context) (frecency.Scores, string, error) {
 	if a.frecencyErr != nil {
-		return frecency.Scores{}, "frecency unavailable: " + a.frecencyErr.Error(), nil
+		return frecency.Scores{}, "frecency unavailable: " + a.frecencyErr.Error(), nil //nolint:nilerr // Frecency is optional; the picker shows the failure and keeps working.
 	}
 	if a.frecency == nil {
 		return frecency.Scores{}, "", nil
@@ -170,7 +166,7 @@ func (a *LiveAdapter) loadFrecency(ctx context.Context) (frecency.Scores, string
 		return frecency.Scores{}, "", err
 	}
 	if err != nil {
-		return frecency.Scores{}, "frecency state: " + err.Error(), nil
+		return frecency.Scores{}, "frecency state: " + err.Error(), nil //nolint:nilerr // Frecency is optional; the picker shows the failure and keeps working.
 	}
 	return frecency.NewScores(records, time.Now()), "", nil
 }

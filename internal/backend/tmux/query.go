@@ -24,8 +24,10 @@ type queryParseError struct{ err error }
 func (e *queryParseError) Error() string { return e.err.Error() }
 func (e *queryParseError) Unwrap() error { return e.err }
 
+// RunQuery runs q with at most 16 MiB of stdout and 4 KiB of stderr, so a huge
+// server fails the query instead of growing memory without bound.
 func RunQuery[T any](ctx context.Context, c Client, q Query[T]) (T, error) {
-	output, err := c.Run(ctx, q.Args()...)
+	output, err := c.RunLimited(ctx, stateOutputLimit, q.Args()...)
 	return parseQueryResult(q, output, err)
 }
 
@@ -48,11 +50,10 @@ func parseQueryResult[T any](q Query[T], output string, err error) (T, error) {
 }
 
 type Session struct {
-	ID            string
-	Name          string
-	WorkspacePath string
-	DefaultShell  string
-	Windows       []Window
+	ID           string
+	Name         string
+	DefaultShell string
+	Windows      []Window
 }
 
 type LoadStateResult struct {
@@ -85,7 +86,7 @@ func (q LoadStateQuery) Args() []string {
 		";", "show-options", "-gv", "base-index",
 		";", "show-options", "-gv", "pane-base-index",
 		";", "list-panes", "-a",
-		"-F", "#{session_id}|#{q:session_name}|#{window_id}|#{q:window_name}|#{window_index}|#{window_layout}|#{window_zoomed_flag}|#{window_active}|#{pane_id}|#{pane_index}|#{pane_active}|#{q:pane_current_path}|#{q:pane_current_command}|#{q:" + backend.WorkspacePathOption + "}",
+		"-F", "#{session_id}|#{q:session_name}|#{window_id}|#{q:window_name}|#{window_index}|#{window_layout}|#{window_zoomed_flag}|#{window_active}|#{pane_id}|#{pane_index}|#{pane_active}|#{q:pane_current_path}|#{q:pane_current_command}",
 	}
 	if q.IncludeProgramInfo {
 		args[len(args)-1] += "|#{pane_pid}|#{pane_dead}|#{q:default-shell}"
@@ -156,17 +157,12 @@ type paneLine struct {
 	paneIndex                                    int
 	paneActive                                   bool
 	panePath, paneCmd                            string
-	workspacePath                                string
 	defaultShell                                 string
 	panePID                                      int
 	paneDead                                     bool
 }
 
-const paneFieldCount = 14
-
-func parsePaneLine(line string) (paneLine, error) {
-	return parsePaneLineWithProgramInfo(line, false)
-}
+const paneFieldCount = 13
 
 func parsePaneLineWithProgramInfo(line string, programInfo bool) (paneLine, error) {
 	count := paneFieldCount
@@ -179,15 +175,14 @@ func parsePaneLineWithProgramInfo(line string, programInfo bool) (paneLine, erro
 	}
 
 	p := paneLine{
-		sessionID:     fields[0],
-		sessionName:   fields[1],
-		windowID:      fields[2],
-		windowName:    fields[3],
-		windowLayout:  fields[5],
-		paneID:        fields[8],
-		panePath:      fields[11],
-		paneCmd:       fields[12],
-		workspacePath: fields[13],
+		sessionID:    fields[0],
+		sessionName:  fields[1],
+		windowID:     fields[2],
+		windowName:   fields[3],
+		windowLayout: fields[5],
+		paneID:       fields[8],
+		panePath:     fields[11],
+		paneCmd:      fields[12],
 	}
 	if p.windowIndex, err = parseIndex("window", fields[4]); err != nil {
 		return paneLine{}, err
@@ -217,11 +212,11 @@ func parsePaneLineWithProgramInfo(line string, programInfo bool) (paneLine, erro
 		return p, nil
 	}
 
-	p.defaultShell = fields[16]
-	if p.panePID, err = parseIndex("pane PID", fields[14]); err != nil || p.panePID == 0 {
-		return paneLine{}, fmt.Errorf("invalid pane PID %q", fields[14])
+	p.defaultShell = fields[15]
+	if p.panePID, err = parseIndex("pane PID", fields[13]); err != nil || p.panePID == 0 {
+		return paneLine{}, fmt.Errorf("invalid pane PID %q", fields[13])
 	}
-	if p.paneDead, err = parseFlag("pane dead", fields[15]); err != nil {
+	if p.paneDead, err = parseFlag("pane dead", fields[14]); err != nil {
 		return paneLine{}, err
 	}
 	return p, nil
@@ -273,9 +268,6 @@ func (b *stateBuilder) addPane(p paneLine, currentID string) {
 
 	sess := b.getOrCreateSession(p.sessionID, p.sessionName)
 	sess.DefaultShell = p.defaultShell
-	if sess.WorkspacePath == "" && p.workspacePath != "" {
-		sess.WorkspacePath = p.workspacePath
-	}
 	win := b.getOrCreateWindow(sess, p.windowID, p.windowName, p.windowIndex, p.windowLayout, p.panePath)
 	win.Active = p.windowActive
 	win.Panes = append(win.Panes, Pane{ID: p.paneID, Index: p.paneIndex, Path: p.panePath, Command: p.paneCmd, PID: p.panePID, Dead: p.paneDead, Zoom: p.windowZoomed && p.paneActive, Active: p.paneActive})

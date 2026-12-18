@@ -169,7 +169,7 @@ func DefaultKeyMap() KeyMap {
 		},
 	})
 	if err != nil {
-		panic(err)
+		panic(err) //nolint:forbidigo // the default bindings are static; a resolve failure is a programming error.
 	}
 	return keymap
 }

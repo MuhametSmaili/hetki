@@ -49,10 +49,6 @@ func (t theme) itemStyle(active, selected bool) lipgloss.Style {
 	return style
 }
 
-func defaultTheme() theme {
-	return newTheme(DefaultPalette())
-}
-
 func newTheme(p Palette) theme {
 	text := lipgloss.NewStyle().Foreground(p.Text)
 	muted := mutedStyle(p.Muted, p.Text)

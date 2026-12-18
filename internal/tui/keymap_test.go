@@ -7,16 +7,12 @@ import (
 )
 
 func TestEveryDeclaredActionHasHandler(t *testing.T) {
-	remaining := make(map[ActionID]struct{}, len(actionHandlers))
-	for action, handler := range actionHandlers {
-		require.NotNil(t, handler, "nil handler for %s", action)
-		remaining[action] = struct{}{}
-	}
 	for _, action := range declaredActions {
-		require.Contains(t, remaining, action, "missing handler for %s", action)
-		delete(remaining, action)
+		handler, ok := handlerFor(action)
+
+		require.True(t, ok, "missing handler for %s", action)
+		require.NotNil(t, handler, "nil handler for %s", action)
 	}
-	require.Empty(t, remaining, "handlers exist for undeclared actions")
 }
 
 func TestResolveKeyMapRejectsSameModeCollisionsAndReservedQuit(t *testing.T) {

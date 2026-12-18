@@ -45,7 +45,7 @@ const (
 	ActionLastSession      ActionID = "last_session"
 )
 
-// declaredActions is the authoritative action set checked against actionHandlers.
+// declaredActions is the authoritative action set that key bindings may name.
 var declaredActions = [...]ActionID{
 	ActionQuit,
 	ActionMoveUp,
@@ -84,48 +84,83 @@ var declaredActions = [...]ActionID{
 
 type actionHandler func(model, list.ItemID) (tea.Model, tea.Cmd)
 
-var actionHandlers map[ActionID]actionHandler
-
-func init() {
-	actionHandlers = map[ActionID]actionHandler{
-		ActionQuit:             handleQuit,
-		ActionMoveUp:           handleMoveUp,
-		ActionMoveDown:         handleMoveDown,
-		ActionMoveTop:          handleMoveTop,
-		ActionMoveBottom:       handleMoveBottom,
-		ActionPageUp:           handlePageUp,
-		ActionPageDown:         handlePageDown,
-		ActionFilter:           handleFilter,
-		ActionNextMatch:        handleNextMatch,
-		ActionPrevMatch:        handlePrevMatch,
-		ActionClearFilter:      handleClearFilter,
-		ActionContextMenu:      handleContextMenu,
-		ActionCreateSession:    handleCreateSession,
-		ActionCreateWindow:     handleCreateWindow,
-		ActionRename:           handleRename,
-		ActionRenameSession:    handleRenameSession,
-		ActionDelete:           handleDelete,
-		ActionDeleteSession:    handleDeleteSession,
-		ActionExpand:           handleExpand,
-		ActionCollapse:         handleCollapse,
-		ActionExpandAll:        handleExpandAll,
-		ActionCollapseAll:      handleCollapseAll,
-		ActionBackspace:        handleBackspace,
-		ActionDeleteWord:       handleDeleteWord,
-		ActionDeleteToStart:    handleDeleteToStart,
-		ActionCancel:           handleCancel,
-		ActionConfirm:          handleConfirm,
-		ActionRefresh:          handleRefresh,
-		ActionToggleProjection: handleToggleProjection,
-		ActionToggleScope:      handleToggleScope,
-		ActionTogglePreview:    handleTogglePreview,
-		ActionOpen:             handleOpen,
-		ActionLastSession:      handleLastSession,
+// handlerFor returns the handler for action. A switch rather than a map keeps
+// dispatch free of package initialization, because handlers dispatch actions.
+func handlerFor(action ActionID) (actionHandler, bool) {
+	switch action {
+	case ActionQuit:
+		return handleQuit, true
+	case ActionMoveUp:
+		return handleMoveUp, true
+	case ActionMoveDown:
+		return handleMoveDown, true
+	case ActionMoveTop:
+		return handleMoveTop, true
+	case ActionMoveBottom:
+		return handleMoveBottom, true
+	case ActionPageUp:
+		return handlePageUp, true
+	case ActionPageDown:
+		return handlePageDown, true
+	case ActionFilter:
+		return handleFilter, true
+	case ActionNextMatch:
+		return handleNextMatch, true
+	case ActionPrevMatch:
+		return handlePrevMatch, true
+	case ActionClearFilter:
+		return handleClearFilter, true
+	case ActionContextMenu:
+		return handleContextMenu, true
+	case ActionCreateSession:
+		return handleCreateSession, true
+	case ActionCreateWindow:
+		return handleCreateWindow, true
+	case ActionRename:
+		return handleRename, true
+	case ActionRenameSession:
+		return handleRenameSession, true
+	case ActionDelete:
+		return handleDelete, true
+	case ActionDeleteSession:
+		return handleDeleteSession, true
+	case ActionExpand:
+		return handleExpand, true
+	case ActionCollapse:
+		return handleCollapse, true
+	case ActionExpandAll:
+		return handleExpandAll, true
+	case ActionCollapseAll:
+		return handleCollapseAll, true
+	case ActionBackspace:
+		return handleBackspace, true
+	case ActionDeleteWord:
+		return handleDeleteWord, true
+	case ActionDeleteToStart:
+		return handleDeleteToStart, true
+	case ActionCancel:
+		return handleCancel, true
+	case ActionConfirm:
+		return handleConfirm, true
+	case ActionRefresh:
+		return handleRefresh, true
+	case ActionToggleProjection:
+		return handleToggleProjection, true
+	case ActionToggleScope:
+		return handleToggleScope, true
+	case ActionTogglePreview:
+		return handleTogglePreview, true
+	case ActionOpen:
+		return handleOpen, true
+	case ActionLastSession:
+		return handleLastSession, true
 	}
+
+	return nil, false
 }
 
 func (m model) dispatchAction(action ActionID, itemID list.ItemID) (tea.Model, tea.Cmd) {
-	handler, ok := actionHandlers[action]
+	handler, ok := handlerFor(action)
 	if !ok {
 		m.err = fmt.Errorf("action %q is not implemented", action)
 		return m, nil

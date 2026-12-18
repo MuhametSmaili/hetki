@@ -13,7 +13,7 @@ import (
 func TestStatusStateCarriesRowsInServerQuery(t *testing.T) {
 	t.Setenv("TMUX", "")
 	metadata := fmt.Sprintf("/fixture/socket|%d|123|3.8\n", os.Getpid())
-	rows := "0\n0\n$1|dev|@1|shell|0|layout|0|1|%1|0|1|/fixture|cat||1|1|/bin/sh\n"
+	rows := "0\n0\n$1|dev|@1|shell|0|layout|0|1|%1|0|1|/fixture|cat|1|1|/bin/sh\n"
 	calls := 0
 	b := &TmuxBackend{client: &MockClient{RunLimitedFunc: func(_ context.Context, limit int, args ...string) (string, error) {
 		calls++
@@ -23,7 +23,7 @@ func TestStatusStateCarriesRowsInServerQuery(t *testing.T) {
 		return metadata + rows, nil
 	}}}
 
-	state, server, err := b.QueryStatusState(t.Context())
+	state, server, err := b.QueryStateAndServer(t.Context())
 
 	require.NoError(t, err)
 	require.Equal(t, 1, calls)
@@ -47,7 +47,7 @@ func TestStatusStateRejectsIncompleteAcquisition(t *testing.T) {
 				return output, nil
 			}}}
 
-			state, server, err := b.QueryStatusState(t.Context())
+			state, server, err := b.QueryStateAndServer(t.Context())
 
 			require.Error(t, err)
 			require.Empty(t, state.Sessions)

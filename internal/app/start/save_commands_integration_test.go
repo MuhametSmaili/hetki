@@ -14,8 +14,8 @@ import (
 	appsave "github.com/MuhametSmaili/hetki/internal/app/save"
 	"github.com/MuhametSmaili/hetki/internal/backend"
 	backendtmux "github.com/MuhametSmaili/hetki/internal/backend/tmux"
-	"github.com/MuhametSmaili/hetki/internal/converter"
 	"github.com/MuhametSmaili/hetki/internal/manifest"
+	"github.com/MuhametSmaili/hetki/internal/state"
 	"github.com/stretchr/testify/require"
 )
 
@@ -56,7 +56,7 @@ func TestSavedCommandsRestoreWithoutReplayingOnMatchingStarts(t *testing.T) {
 	require.NoError(t, err)
 	saved, err := manifest.NewFileLoader(path, backendtmux.ValidateAuthoredLayout).Load()
 	require.NoError(t, err)
-	dev := converter.ManifestToState(saved).Sessions["dev"]
+	dev := state.FromManifest(saved).Sessions["dev"]
 	require.NotNil(t, dev)
 	require.Equal(t, commands[0], dev.Windows[0].Panes[0].Command)
 	require.Equal(t, commands[1], dev.Windows[0].Panes[1].Command)
@@ -84,7 +84,7 @@ func TestSavedCommandsRestoreWithoutReplayingOnMatchingStarts(t *testing.T) {
 	require.True(t, restoredDev.Windows[0].Panes[1].Zoom)
 
 	for _, force := range []bool{false, true} {
-		planned, _, err := buildPlan(ctx, b, saved, Options{Force: force})
+		planned, err := buildPlan(ctx, b, saved, Options{Force: force})
 		require.NoError(t, err)
 		require.True(t, planned.IsEmpty(), "matching start must not recreate panes or resend commands: %v", planned.Actions)
 		require.NoError(t, starter.Run(ctx, Options{Path: new(path), Force: force}))

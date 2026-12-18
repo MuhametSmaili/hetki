@@ -55,7 +55,7 @@ func TestPruneSessionsOnIsolatedTmux(t *testing.T) {
 				wantWindows = []string{"editor", "tools"}
 			}
 			require.ElementsMatch(t, wantWindows, backendWindowNames(retained.Windows))
-			second, _, err := buildPlan(ctx, b, workspace, opts)
+			second, err := buildPlan(ctx, b, workspace, opts)
 			require.NoError(t, err)
 			require.True(t, second.IsEmpty(), "repeated start must not recreate windows: %v", second.Actions)
 		})
@@ -111,7 +111,7 @@ func TestPruningFailureLeavesCompletedDeletionsAndStopsRemainingWork(t *testing.
 	require.Equal(t, 73, exitError.ExitCode())
 	require.ErrorContains(t, err, failed.ID)
 	require.Contains(t, appshared.ErrorHint(err), "not rolled back")
-	require.Equal(t, 1, recorder.applyCalls, "metadata must not be stamped after partial failure")
+	require.Equal(t, 1, recorder.applyCalls, "a partial failure must stop further mutations")
 	require.Zero(t, recorder.attachCalls)
 	after, err := b.QueryState(ctx)
 	require.NoError(t, err)

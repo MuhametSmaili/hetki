@@ -87,7 +87,7 @@ func (l *daemonLog) recordPanic() {
 	var stack [2048]byte
 	n := runtime.Stack(stack[:], false)
 	l.logger.Printf("level=ERROR event=%q value=%q stack=%q", "panic", panicMessage(value), stack[:n])
-	panic(value)
+	panic(value) //nolint:forbidigo // re-raise the recovered panic after logging it.
 }
 
 func panicMessage(value any) string {

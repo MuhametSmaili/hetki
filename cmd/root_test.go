@@ -171,7 +171,7 @@ func TestVersionFlagsDoNotOpenPicker(t *testing.T) {
 func TestCommandSignalContextCancelsOnTerminationSignals(t *testing.T) {
 	for _, terminationSignal := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
 		t.Run(terminationSignal.String(), func(t *testing.T) {
-			ctx, stop := commandSignalContext()
+			ctx, stop := commandSignalContext(t.Context())
 			defer stop()
 			process, err := os.FindProcess(os.Getpid())
 			require.NoError(t, err)

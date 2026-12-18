@@ -15,19 +15,17 @@ const (
 	hintDelay        = 50 * time.Millisecond
 )
 
-// Watch runs one synchronous acquisition loop until cancellation or a
-// terminal failure. The caller owns Streams.Close; Watch exclusively
+// watch runs one synchronous acquisition loop until cancellation or a
+// terminal failure. The caller owns Streams.Close; watch exclusively
 // owns reconciliation while running. It invalidates routes on acquisition failure
 // and before returning. Stream consumers still receive output concurrently.
 //
-// publish receives each acquired inventory and any acquisition/reconciliation
-// error for service updates and diagnostics. An acquisition failure has a zero
-// inventory. publish must be bounded; its own error terminates the watch. Optional
-// screens share this loop and timer; due inventory takes priority over a batch.
-func Watch(ctx context.Context, sampler *observe.Sampler, streams *Streams, screens *Screens, publish func(observe.Inventory, error) error) error {
-	return watch(ctx, sampler, streams, screens, nil, publish)
-}
-
+// prepare, when set, sees each acquired inventory before reconciliation; its
+// error terminates the watch. publish receives
+// each acquired inventory and any acquisition/reconciliation error for service
+// updates and diagnostics. An acquisition failure has a zero inventory. publish
+// must be bounded; its own error terminates the watch. Optional screens share
+// this loop and timer; due inventory takes priority over a batch.
 func watch(
 	ctx context.Context,
 	sampler *observe.Sampler,

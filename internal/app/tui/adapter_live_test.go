@@ -64,7 +64,7 @@ func liveState() backend.StateResult {
 	return backend.StateResult{
 		Active: backend.ActiveContext{SessionID: "$1", Session: "core", WindowID: "@1", WindowIndex: 1, PaneID: "%1", Pane: 0, Path: "/work/editor"},
 		Sessions: []backend.Session{{
-			ID: "$1", Name: "core", WorkspacePath: "/work/.hetki.yaml",
+			ID: "$1", Name: "core",
 			Windows: []backend.Window{{ID: "@1", Index: 1, Name: "editor", Path: "/work/editor", Active: true, Panes: []backend.Pane{{ID: "%1", Index: 0, Path: "/work/editor", Active: true}}}},
 		}},
 	}
@@ -155,13 +155,13 @@ func TestLiveAdapterRecordsOnlyAfterSuccessfulNavigation(t *testing.T) {
 	result, err := adapter.Execute(context.Background(), ui.ActionRequest{ActionID: ui.ActionOpen, ItemID: id})
 	require.NoError(t, err)
 	stub.switchHook = func(backend.Target) {
-		records, loadErr := store.Load()
+		records, loadErr := store.LoadContext(t.Context())
 		require.NoError(t, loadErr)
 		assert.Empty(t, records, "navigation was recorded before the backend switch")
 	}
 
 	require.NoError(t, adapter.Navigate(context.Background(), result.Navigation))
-	records, err := store.Load()
+	records, err := store.LoadContext(t.Context())
 	require.NoError(t, err)
 	require.Len(t, records, 1)
 	assert.Equal(t, frecency.Record{Path: "/work/editor", Session: "core", Rank: 1, LastUsed: records[0].LastUsed}, records[0])
@@ -190,7 +190,7 @@ func TestLiveAdapterRecordsTreeNavigationAtTheActivePanePath(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, adapter.Navigate(context.Background(), result.Navigation))
 
-	records, err := store.Load()
+	records, err := store.LoadContext(t.Context())
 	require.NoError(t, err)
 	require.Len(t, records, 1)
 	assert.Equal(t, "/work/editor", records[0].Path)
@@ -602,14 +602,11 @@ func TestLiveAdapterRenameAndDeleteReResolveTheSameStableItem(t *testing.T) {
 	assert.Equal(t, sessionItemID("$1"), result.SelectItemID)
 }
 
-func TestLiveAdapterCreateSessionInheritsWorkspace(t *testing.T) {
+func TestLiveAdapterCreateSessionPromptsThenCreates(t *testing.T) {
 	root := t.TempDir()
 	stub := &stubBackend{state: liveState()}
 	stub.applyHook = func(actions []backend.Action) {
-		require.Equal(t, []backend.Action{
-			backend.CreateSessionAction{Name: "sandbox", Path: root},
-			backend.SetSessionOptionAction{Session: "sandbox", Key: backend.WorkspacePathOption, Value: "/work/.hetki.yaml"},
-		}, actions)
+		require.Equal(t, []backend.Action{backend.CreateSessionAction{Name: "sandbox", Path: root}}, actions)
 		stub.state.Sessions = append(stub.state.Sessions, backend.Session{ID: "$2", Name: "sandbox"})
 	}
 	adapter := loadedAdapter(t, stub)
@@ -621,7 +618,7 @@ func TestLiveAdapterCreateSessionInheritsWorkspace(t *testing.T) {
 		ActionID: ui.ActionCreateSession, Values: map[string]string{sessionNameField: "sandbox", sessionDirectoryField: root},
 	})
 	require.NoError(t, err)
-	assert.Contains(t, result.Message, "workspace linked")
+	assert.Equal(t, "created session sandbox", result.Message)
 	assert.Equal(t, sessionItemID("$2"), result.SelectItemID)
 }
 
