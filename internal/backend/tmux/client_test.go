@@ -89,7 +89,7 @@ func TestRunQuery(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mock := &MockClient{
-				RunFunc: func(context.Context, ...string) (string, error) {
+				RunLimitedFunc: func(context.Context, int, ...string) (string, error) {
 					return tt.output, tt.runErr
 				},
 			}
@@ -107,7 +107,7 @@ func TestRunQuery(t *testing.T) {
 }
 
 func TestRunQueryPreservesExecutionErrorWhenOutputIsMalformed(t *testing.T) {
-	mock := &MockClient{RunFunc: func(context.Context, ...string) (string, error) {
+	mock := &MockClient{RunLimitedFunc: func(context.Context, int, ...string) (string, error) {
 		return "malformed", io.ErrUnexpectedEOF
 	}}
 
@@ -139,8 +139,8 @@ func TestClientCancellationPreservesCauses(t *testing.T) {
 		{"execute", func(ctx context.Context, c *client) error {
 			return c.Execute(ctx, shellAction{})
 		}, "", true},
-		{"interrupted limited state", func(ctx context.Context, c *client) error {
-			_, err := (&TmuxBackend{client: c}).QueryStateLimited(ctx)
+		{"interrupted state", func(ctx context.Context, c *client) error {
+			_, err := (&TmuxBackend{client: c}).QueryState(ctx)
 			return err
 		}, "", true},
 		{"interrupted query", runQuery, "", true},

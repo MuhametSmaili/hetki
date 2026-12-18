@@ -14,10 +14,10 @@ import (
 
 type projectionStatusBackend struct {
 	stubBackend
-	target       daemon.Target
-	statusErr    error
-	afterQuery   func()
-	limitedCalls int
+	target        daemon.Target
+	statusErr     error
+	afterQuery    func()
+	fallbackCalls int
 }
 
 func (b *projectionStatusBackend) QueryStatusState(context.Context) (backend.StateResult, daemon.Target, error) {
@@ -28,9 +28,9 @@ func (b *projectionStatusBackend) QueryStatusState(context.Context) (backend.Sta
 	return b.state, b.target, b.statusErr
 }
 
-func (b *projectionStatusBackend) QueryStateLimited(ctx context.Context) (backend.StateResult, error) {
-	b.limitedCalls++
-	return b.QueryState(ctx)
+func (b *projectionStatusBackend) QueryState(ctx context.Context) (backend.StateResult, error) {
+	b.fallbackCalls++
+	return b.stubBackend.QueryState(ctx)
 }
 
 func TestInitialTreeLoadsOnceAndRefreshRetainsView(t *testing.T) {

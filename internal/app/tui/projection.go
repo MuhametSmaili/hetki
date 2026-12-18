@@ -108,7 +108,10 @@ type liveStateResult struct {
 	statusErr error
 }
 
+// statusStateProvider is a backend that can return its status daemon target
+// with the rows. QueryState is the fallback when that combined query fails.
 type statusStateProvider interface {
+	QueryState(context.Context) (backend.StateResult, error)
 	QueryStatusState(context.Context) (backend.StateResult, daemon.Target, error)
 }
 
@@ -144,14 +147,7 @@ func queryStatusState(ctx context.Context, provider statusStateProvider) (liveSt
 		return liveStateResult{}, fmt.Errorf("failed to query sessions: %w", errors.Join(statusErr, err))
 	}
 
-	bounded, ok := provider.(interface {
-		QueryStateLimited(context.Context) (backend.StateResult, error)
-	})
-	if !ok {
-		return liveStateResult{}, fmt.Errorf("status query failed and bounded fallback is unavailable: %w", statusErr)
-	}
-
-	result, err := bounded.QueryStateLimited(ctx)
+	result, err := provider.QueryState(ctx)
 	if err != nil {
 		return liveStateResult{}, fmt.Errorf("failed to query sessions: %w", errors.Join(statusErr, err))
 	}

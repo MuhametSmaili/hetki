@@ -36,21 +36,9 @@ func NewBackend() (*TmuxBackend, error) {
 	return &TmuxBackend{client: c}, nil
 }
 
+// QueryState acquires all sessions, windows and panes within the ordinary
+// state-query timeout and the output limits of RunQuery.
 func (b *TmuxBackend) QueryState(ctx context.Context) (backend.StateResult, error) {
-	return queryLiveState(ctx, func(ctx context.Context, args ...string) (string, error) {
-		return b.client.Run(ctx, args...)
-	})
-}
-
-// QueryStateLimited acquires picker inventory with at most 16 MiB of stdout,
-// 4 KiB of stderr and the ordinary state-query timeout.
-func (b *TmuxBackend) QueryStateLimited(ctx context.Context) (backend.StateResult, error) {
-	return queryLiveState(ctx, func(ctx context.Context, args ...string) (string, error) {
-		return b.client.RunLimited(ctx, stateOutputLimit, args...)
-	})
-}
-
-func queryLiveState(ctx context.Context, run func(context.Context, ...string) (string, error)) (backend.StateResult, error) {
 	if err := ctx.Err(); err != nil {
 		return backend.StateResult{}, err
 	}
@@ -58,9 +46,7 @@ func queryLiveState(ctx context.Context, run func(context.Context, ...string) (s
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	query := LoadStateQuery{IncludeClients: isInsideTmux(), IncludeProgramInfo: true}
-	output, err := run(ctx, query.Args()...)
-	result, err := parseQueryResult(query, output, err)
+	result, err := RunQuery(ctx, b.client, LoadStateQuery{IncludeClients: isInsideTmux(), IncludeProgramInfo: true})
 	return projectLiveState(ctx, result, err)
 }
 

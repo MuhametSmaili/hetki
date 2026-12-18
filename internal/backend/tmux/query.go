@@ -24,8 +24,10 @@ type queryParseError struct{ err error }
 func (e *queryParseError) Error() string { return e.err.Error() }
 func (e *queryParseError) Unwrap() error { return e.err }
 
+// RunQuery runs q with at most 16 MiB of stdout and 4 KiB of stderr, so a huge
+// server fails the query instead of growing memory without bound.
 func RunQuery[T any](ctx context.Context, c Client, q Query[T]) (T, error) {
-	output, err := c.Run(ctx, q.Args()...)
+	output, err := c.RunLimited(ctx, stateOutputLimit, q.Args()...)
 	return parseQueryResult(q, output, err)
 }
 

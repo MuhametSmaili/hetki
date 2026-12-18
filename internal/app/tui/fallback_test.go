@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPickerUsesBoundedFallbackWhenStatusIsUnavailable(t *testing.T) {
+func TestPickerFallsBackToRowsWhenStatusIsUnavailable(t *testing.T) {
 	statusFailure := errors.New("status identity unavailable")
 	target := fakeTarget{id: "fixture"}
 	for _, test := range []struct {
@@ -35,7 +35,7 @@ func TestPickerUsesBoundedFallbackWhenStatusIsUnavailable(t *testing.T) {
 
 			require.NoError(t, err)
 			require.Len(t, snapshot.Items, test.wantItems)
-			require.Equal(t, test.wantFallback, b.limitedCalls)
+			require.Equal(t, test.wantFallback, b.fallbackCalls)
 			require.Equal(t, 1+test.wantFallback, b.queryCalls)
 			if test.statusErr != nil {
 				require.Nil(t, reader, "failed combined query must not supply a status server")
@@ -75,7 +75,7 @@ func TestPickerDoesNotRetryTerminalQueryFailures(t *testing.T) {
 			require.ErrorIs(t, err, test.err)
 			require.ErrorIs(t, err, diagnostic)
 			require.Equal(t, 1, b.queryCalls)
-			require.Zero(t, b.limitedCalls)
+			require.Zero(t, b.fallbackCalls)
 			require.NoError(t, t.Context().Err())
 		})
 	}
@@ -97,24 +97,7 @@ func TestPickerDoesNotRetryAfterCallerCancellation(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 	require.ErrorIs(t, err, statusFailure)
 	require.Equal(t, 1, b.queryCalls)
-	require.Zero(t, b.limitedCalls)
-}
-
-func TestPickerDoesNotUseUnboundedFallbackWhenCapabilityIsMissing(t *testing.T) {
-	statusFailure := errors.New("status identity unavailable")
-	b := &projectionStatusBackend{state: liveState(), statusErr: statusFailure}
-	// Expose the original capabilities, but not the bounded fallback method.
-	provider := struct {
-		Backend
-		statusStateProvider
-	}{b, b}
-	adapter := newLiveAdapter(func() (Backend, error) { return provider, nil }, nil, nil)
-
-	_, err := adapter.Load(t.Context(), ui.ViewFlat)
-
-	require.ErrorIs(t, err, statusFailure)
-	require.Equal(t, 1, b.queryCalls)
-	require.Zero(t, b.limitedCalls)
+	require.Zero(t, b.fallbackCalls)
 }
 
 func TestPickerRetainsBothQueryFailures(t *testing.T) {
@@ -130,6 +113,6 @@ func TestPickerRetainsBothQueryFailures(t *testing.T) {
 
 	require.ErrorIs(t, err, statusFailure)
 	require.ErrorIs(t, err, fallbackFailure)
-	require.Equal(t, 1, b.limitedCalls)
+	require.Equal(t, 1, b.fallbackCalls)
 	require.Equal(t, 2, b.queryCalls)
 }

@@ -20,7 +20,7 @@ func (unsupportedBackendAction) Validate() error { return nil }
 
 func TestCanceledContextPreventsQueryDispatch(t *testing.T) {
 	called := false
-	b := &TmuxBackend{client: &MockClient{RunFunc: func(context.Context, ...string) (string, error) {
+	b := &TmuxBackend{client: &MockClient{RunLimitedFunc: func(context.Context, int, ...string) (string, error) {
 		called = true
 		return "", nil
 	}}}
@@ -36,7 +36,7 @@ func TestCanceledContextPreventsQueryDispatch(t *testing.T) {
 func TestQueryAndMutationObserveCancellation(t *testing.T) {
 	t.Run("query", func(t *testing.T) {
 		started := make(chan struct{})
-		b := &TmuxBackend{client: &MockClient{RunFunc: func(ctx context.Context, _ ...string) (string, error) {
+		b := &TmuxBackend{client: &MockClient{RunLimitedFunc: func(ctx context.Context, _ int, _ ...string) (string, error) {
 			close(started)
 			<-ctx.Done()
 			return "", ctx.Err()
@@ -93,7 +93,7 @@ func TestQueryStateToleratesEmptyServer(t *testing.T) {
 	}
 	for _, runErr := range cases {
 		b := &TmuxBackend{client: &MockClient{
-			RunFunc: func(_ context.Context, args ...string) (string, error) {
+			RunLimitedFunc: func(_ context.Context, _ int, args ...string) (string, error) {
 				return "0\n0\n", runErr
 			},
 		}}
@@ -118,7 +118,7 @@ func TestQueryStateDoesNotSuppressCancellationFromEmptyServer(t *testing.T) {
 		{"child interrupted first", "partial", &backend.CanceledProcessError{Cause: exitErr}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			b := &TmuxBackend{client: &MockClient{RunFunc: func(context.Context, ...string) (string, error) {
+			b := &TmuxBackend{client: &MockClient{RunLimitedFunc: func(context.Context, int, ...string) (string, error) {
 				return test.output, errors.Join(test.cause, errors.New("no server running on /tmp/tmux/default"))
 			}}}
 
@@ -131,7 +131,7 @@ func TestQueryStateDoesNotSuppressCancellationFromEmptyServer(t *testing.T) {
 
 func TestQueryStateDoesNotSuppressParseFailureFromEmptyServer(t *testing.T) {
 	for _, output := range []string{"", "malformed"} {
-		b := &TmuxBackend{client: &MockClient{RunFunc: func(context.Context, ...string) (string, error) {
+		b := &TmuxBackend{client: &MockClient{RunLimitedFunc: func(context.Context, int, ...string) (string, error) {
 			return output, errors.New("no server running on /tmp/tmux/default")
 		}}}
 
@@ -150,7 +150,7 @@ func TestQueryStatePropagatesRealFailures(t *testing.T) {
 		"0\n0\n$1|dev|@1|editor|0|layout-a|0|1|%1|0|1|~/code|vim",
 	} {
 		b := &TmuxBackend{client: &MockClient{
-			RunFunc: func(_ context.Context, args ...string) (string, error) {
+			RunLimitedFunc: func(_ context.Context, _ int, args ...string) (string, error) {
 				return output, errors.New("permission denied")
 			},
 		}}
@@ -161,7 +161,7 @@ func TestQueryStatePropagatesRealFailures(t *testing.T) {
 
 func TestQueryStatePreservesStableObjectIDsAndPaneIndex(t *testing.T) {
 	t.Setenv("TMUX", ",,1")
-	b := &TmuxBackend{client: &MockClient{RunFunc: func(_ context.Context, args ...string) (string, error) {
+	b := &TmuxBackend{client: &MockClient{RunLimitedFunc: func(_ context.Context, _ int, args ...string) (string, error) {
 		return "0\n1\n$1|dev|@2|editor|3|layout-a|0|1|%7|4|1|~/code|vim|100|0|/bin/sh", nil
 	}}}
 
@@ -329,7 +329,7 @@ func BenchmarkSwitchStablePaneTenThousandPanes(b *testing.B) {
 		fmt.Fprintf(&output, "$1|dev|@1|editor|0|layout|0|1|%%%d|%d|%d|/work/%d|sh\n", i, i, active, i)
 	}
 	stateOutput := strings.TrimSuffix(output.String(), "\n")
-	adapter := &TmuxBackend{client: &MockClient{RunFunc: func(context.Context, ...string) (string, error) {
+	adapter := &TmuxBackend{client: &MockClient{RunLimitedFunc: func(context.Context, int, ...string) (string, error) {
 		return stateOutput, nil
 	}}}
 
@@ -372,7 +372,7 @@ func TestSwitchResolvesStableOccurrences(t *testing.T) {
 			var nav []string
 			queries := 0
 			b := &TmuxBackend{client: &MockClient{
-				RunFunc: func(context.Context, ...string) (string, error) {
+				RunLimitedFunc: func(context.Context, int, ...string) (string, error) {
 					queries++
 					return stateOutput, nil
 				},
@@ -405,7 +405,7 @@ func TestSwitchPropagatesQueryFailureWithoutNavigation(t *testing.T) {
 	for _, queryErr := range []error{failure, context.Canceled, context.DeadlineExceeded} {
 		t.Run(queryErr.Error(), func(t *testing.T) {
 			b := &TmuxBackend{client: &MockClient{
-				RunFunc: func(context.Context, ...string) (string, error) {
+				RunLimitedFunc: func(context.Context, int, ...string) (string, error) {
 					return "", queryErr
 				},
 				ExecuteFunc: func(context.Context, Action) error {
@@ -423,7 +423,7 @@ func TestSwitchPropagatesQueryFailureWithoutNavigation(t *testing.T) {
 
 func TestCanceledContextPreventsSwitchDispatch(t *testing.T) {
 	b := &TmuxBackend{client: &MockClient{
-		RunFunc: func(context.Context, ...string) (string, error) {
+		RunLimitedFunc: func(context.Context, int, ...string) (string, error) {
 			t.Fatal("canceled switch must not query")
 			return "", nil
 		},

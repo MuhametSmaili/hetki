@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestLimitedStateQueryPreservesAcquisitionFailures(t *testing.T) {
+func TestStateQueryPreservesAcquisitionFailures(t *testing.T) {
 	t.Setenv("TMUX", "")
 	emptyServer := errors.New("no server running on /fixture/socket")
 	denied := errors.New("permission denied")
@@ -33,7 +33,7 @@ func TestLimitedStateQueryPreservesAcquisitionFailures(t *testing.T) {
 				return test.output, test.runErr
 			}}}
 
-			state, err := b.QueryStateLimited(t.Context())
+			state, err := b.QueryState(t.Context())
 
 			require.ErrorIs(t, err, test.wantErr)
 			require.Empty(t, state.Sessions)
@@ -50,7 +50,7 @@ func TestLimitedStateQueryPreservesAcquisitionFailures(t *testing.T) {
 	}
 }
 
-func TestLimitedStateQueryBoundsAcquisition(t *testing.T) {
+func TestStateQueryBoundsAcquisition(t *testing.T) {
 	t.Setenv("TMUX", "")
 	for _, test := range []struct {
 		name     string
@@ -64,7 +64,7 @@ func TestLimitedStateQueryBoundsAcquisition(t *testing.T) {
 			calls := 0
 			b := &TmuxBackend{client: &MockClient{
 				RunFunc: func(context.Context, ...string) (string, error) {
-					t.Fatal("bounded state query must not use Run")
+					t.Fatal("state query must not use unbounded Run")
 					return "", nil
 				},
 				RunLimitedFunc: func(ctx context.Context, limit int, args ...string) (string, error) {
@@ -77,7 +77,7 @@ func TestLimitedStateQueryBoundsAcquisition(t *testing.T) {
 				},
 			}}
 
-			state, err := b.QueryStateLimited(t.Context())
+			state, err := b.QueryState(t.Context())
 
 			require.NoError(t, err)
 			require.Equal(t, 1, calls)

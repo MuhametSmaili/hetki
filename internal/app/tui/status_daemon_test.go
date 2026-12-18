@@ -134,10 +134,6 @@ func (b *replacedServerBackend) QueryStatusState(context.Context) (backend.State
 	return backend.StateResult{}, nil, errReplacedServer
 }
 
-func (b *replacedServerBackend) QueryStateLimited(ctx context.Context) (backend.StateResult, error) {
-	return b.QueryState(ctx)
-}
-
 func TestOpeningStatusDefersDaemonWorkUntilRead(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		adapter := &LiveAdapter{statusTarget: fakeTarget{validateErr: errors.New("invalid server descriptor")}}
