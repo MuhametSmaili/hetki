@@ -32,6 +32,9 @@ linters:
     - unconvert
     - usestdlibvars
 
+    # Architecture.
+    - depguard
+
     # Modern Go idioms.
     - modernize
 
@@ -56,6 +59,49 @@ linters:
 
     - nolintlint
   settings:
+    depguard:
+      rules:
+        # Domain and UI packages stay independent of services and backends.
+        # converter maps backend results into domain state for the services.
+        core-layers:
+          files:
+            - "**/internal/**"
+            - "!**/internal/app/**"
+            - "!**/internal/backend/**"
+            - "!**/internal/converter/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/MuhametSmaili/hetki/internal/app
+              desc: domain and UI packages must not depend on application services.
+            - pkg: github.com/MuhametSmaili/hetki/internal/backend
+              desc: domain and UI packages must not depend on terminal backends.
+        # cmd is the composition root; everything else uses internal/backend
+        # and daemon.Target. Integration tests may drive tmux directly.
+        tmux-composition:
+          files:
+            - "$all"
+            - "!**/cmd/**"
+            - "!**/main.go"
+            - "!**/internal/backend/tmux/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/MuhametSmaili/hetki/internal/backend/tmux
+              desc: only cmd composes the tmux backend; depend on internal/backend or daemon.Target.
+        # Services share code through internal/app or a lower package.
+        # Round-trip tests may combine services.
+        app-services:
+          files:
+            - "**/internal/app/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/MuhametSmaili/hetki/internal/app/
+              desc: application services must not depend on each other.
+        internal-not-cmd:
+          files:
+            - "**/internal/**"
+          deny:
+            - pkg: github.com/MuhametSmaili/hetki/cmd
+              desc: internal packages must not depend on the command layer.
     exhaustive:
       default-signifies-exhaustive: true
     forbidigo:
