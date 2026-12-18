@@ -262,3 +262,12 @@ func TestDaemonReaderKeepsSubscriptionAfterUnavailableFrame(t *testing.T) {
 		reader.wait()
 	})
 }
+
+// bindStatusView binds view under the adapter lock, as status delivery does.
+func (a *LiveAdapter) bindStatusView(view daemon.View) ui.StatusBindings {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	bindings, _ := a.bindStatusViewLocked(view)
+	return bindings
+}

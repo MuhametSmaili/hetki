@@ -8,8 +8,6 @@ type Action interface {
 }
 
 type Backend interface {
-	Name() string
-
 	// Layout operations are pure and on demand; QueryState keeps observations opaque.
 	LayoutsMatch(desired, actual string) bool
 	ValidateObservedLayout(observed string) error

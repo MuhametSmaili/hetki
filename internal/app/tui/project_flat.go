@@ -12,10 +12,6 @@ import (
 	"github.com/MuhametSmaili/hetki/internal/tui/list"
 )
 
-func projectFlat(result backend.StateResult, homeDir string) (list.Snapshot, itemIndex, error) {
-	return projectFlatRanked(result, homeDir, frecency.Scores{})
-}
-
 func projectFlatRanked(
 	result backend.StateResult,
 	homeDir string,

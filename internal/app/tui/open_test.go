@@ -266,7 +266,7 @@ func TestPreparedServiceNoticeReachesUIAlongsideDriverAndStatus(t *testing.T) {
 func TestDirectServiceIgnoresPersonalConfig(t *testing.T) {
 	privateConfig(t, "ui: {view: invalid}")
 	stub := &stubBackend{state: liveState()}
-	service := NewService(func() (Backend, error) { return stub, nil })
+	service := newTestService(func() (Backend, error) { return stub, nil })
 	service.RunUI = func(_ context.Context, _ list.Snapshot, options ui.Options, _ ui.Runtime) (ui.Result, error) {
 		require.Equal(t, ui.DefaultOptions(), options)
 		return ui.Result{}, nil

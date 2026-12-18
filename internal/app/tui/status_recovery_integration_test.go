@@ -40,8 +40,7 @@ func TestMain(m *testing.M) {
 
 func TestNativePickerDroppedReadIsQuietAndKeepsSequence(t *testing.T) {
 	b, client, _ := pickerDaemonFixture(t)
-	server, err := b.StatusServer(t.Context())
-	require.NoError(t, err)
+	server := resolveStatusServer(t)
 	source := newPickerStatusSource(blockedPickerView(t, server.Identity()))
 	ref := firstPaneRef(t, source.view.Values)
 	servePickerSource(t, client, server.Identity(), source)
@@ -66,13 +65,12 @@ func TestNativePickerDroppedReadIsQuietAndKeepsSequence(t *testing.T) {
 
 func TestNativePickerDiscardedDeliveryReturnsCurrentView(t *testing.T) {
 	b, client, _ := pickerDaemonFixture(t)
-	server, err := b.StatusServer(t.Context())
-	require.NoError(t, err)
+	server := resolveStatusServer(t)
 	source := newPickerStatusSource(blockedPickerView(t, server.Identity()))
 	ref := firstPaneRef(t, source.view.Values)
 	servePickerSource(t, client, server.Identity(), source)
 	adapter := newLiveAdapter(func() (Backend, error) { return b, nil }, nil, nil)
-	_, err = adapter.Load(t.Context(), ui.ViewFlat)
+	_, err := adapter.Load(t.Context(), ui.ViewFlat)
 	require.NoError(t, err)
 	deliveryCtx, stopDelivery := context.WithCancel(t.Context())
 	delivery, err := adapter.OpenStatus(deliveryCtx)
@@ -104,8 +102,7 @@ func TestNativePickerDiscardedDeliveryReturnsCurrentView(t *testing.T) {
 
 func TestNativePickerRecoversFromUnavailableViewWithoutReconnecting(t *testing.T) {
 	b, client, _ := pickerDaemonFixture(t)
-	server, err := b.StatusServer(t.Context())
-	require.NoError(t, err)
+	server := resolveStatusServer(t)
 	source := newPickerStatusSource(blockedPickerView(t, server.Identity()))
 	source.unavailable = true
 	ref := firstPaneRef(t, source.view.Values)

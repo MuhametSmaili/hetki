@@ -54,7 +54,7 @@ func TestLastSessionUsesTheInvokingClientOnAnIsolatedServer(t *testing.T) {
 	t.Setenv("TMUX_PANE", "") // A popup inherits the session, not a pane ID.
 
 	requireLastSessionMarker(t, ctx, b, "before observer", previousID)
-	server, err := b.StatusServer(ctx)
+	server, err := observe.ResolveServer(ctx, b.client)
 	require.NoError(t, err)
 	currentID := run("display-message", "-p", "-t", "current", "#{session_id}")
 	observer, err := observe.Open(ctx, server, currentID)

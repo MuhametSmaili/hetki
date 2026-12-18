@@ -198,16 +198,8 @@ func sleep(ctx context.Context, delay time.Duration) bool {
 	}
 }
 
-// bindStatusView uses the current projection and exact server incarnation;
+// bindStatusViewLocked uses the current projection and exact server incarnation;
 // retained evidence never owns or copies the row index.
-func (a *LiveAdapter) bindStatusView(view daemon.View) ui.StatusBindings {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-
-	bindings, _ := a.bindStatusViewLocked(view)
-	return bindings
-}
-
 func (a *LiveAdapter) bindStatusViewLocked(view daemon.View) (ui.StatusBindings, map[list.ItemID]status.PaneRef) {
 	if a.statusErr != nil || a.statusTarget == nil {
 		return ui.StatusBindings{}, nil

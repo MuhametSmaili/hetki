@@ -28,8 +28,7 @@ func BenchmarkNativePickerSnapshot(b *testing.B) {
 	out, err := build.CombinedOutput()
 	require.NoError(b, err, "%s", out)
 	native, _, _ := pickerDaemonFixture(b)
-	server, err := native.StatusServer(b.Context())
-	require.NoError(b, err)
+	server := resolveStatusServer(b)
 	_, err = statusobserver.EnsureDaemon(b.Context(), server, executable)
 	require.NoError(b, err)
 

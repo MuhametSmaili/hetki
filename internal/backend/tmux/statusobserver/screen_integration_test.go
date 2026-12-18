@@ -54,7 +54,7 @@ func TestNativeScheduledScreenReachesServiceAndRevokesOnStop(t *testing.T) {
 	joined := make(chan struct{})
 	go func() {
 		defer close(joined)
-		done <- Watch(ctx, sampler, streams, screens, func(inventory observe.Inventory, err error) error {
+		done <- watch(ctx, sampler, streams, screens, nil, func(inventory observe.Inventory, err error) error {
 			if err != nil {
 				return err
 			}

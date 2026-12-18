@@ -249,3 +249,7 @@ func TestMonochromeSelectionRestoresInverseWithCustomColors(t *testing.T) {
 	require.Equal(t, lipgloss.NoColor{}, styles.selectedRow.GetForeground())
 	require.Equal(t, lipgloss.NoColor{}, styles.selectedRow.GetBackground())
 }
+
+func defaultTheme() theme {
+	return newTheme(DefaultPalette())
+}

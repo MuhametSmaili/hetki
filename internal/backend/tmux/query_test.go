@@ -274,3 +274,7 @@ func FuzzParsePaneLine(f *testing.F) {
 		_, _ = parsePaneLine(line)
 	})
 }
+
+func parsePaneLine(line string) (paneLine, error) {
+	return parsePaneLineWithProgramInfo(line, false)
+}

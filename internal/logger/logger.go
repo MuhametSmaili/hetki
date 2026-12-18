@@ -15,7 +15,6 @@ var (
 	successColor = color.New(color.FgGreen)
 	errorColor   = color.New(color.FgRed)
 	infoColor    = color.New(color.FgCyan)
-	warningColor = color.New(color.FgYellow)
 )
 
 func SetOutput(w io.Writer) io.Writer {
@@ -38,10 +37,6 @@ func Errorf(format string, args ...any) {
 
 func Infof(format string, args ...any) {
 	infoColor.Fprintf(output, format+"\n", safeArgs(args)...)
-}
-
-func Warningf(format string, args ...any) {
-	warningColor.Fprintf(output, format+"\n", safeArgs(args)...)
 }
 
 func Plainf(format string, args ...any) {

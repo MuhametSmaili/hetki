@@ -36,10 +36,6 @@ func NewBackend() (*TmuxBackend, error) {
 	return &TmuxBackend{client: c}, nil
 }
 
-func (b *TmuxBackend) Name() string {
-	return "tmux"
-}
-
 func (b *TmuxBackend) QueryState(ctx context.Context) (backend.StateResult, error) {
 	return queryLiveState(ctx, func(ctx context.Context, args ...string) (string, error) {
 		return b.client.Run(ctx, args...)

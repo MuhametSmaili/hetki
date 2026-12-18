@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux"
+	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux/statusobserver"
 	"github.com/MuhametSmaili/hetki/internal/buildinfo"
 	"github.com/MuhametSmaili/hetki/internal/status"
@@ -347,8 +348,7 @@ source:
 `), 0600))
 	b, err := tmux.NewBackend()
 	require.NoError(t, err)
-	server, err := b.StatusServer(t.Context())
-	require.NoError(t, err)
+	server := resolveStatusServer(t)
 	client, err := daemon.Connect(server.Identity())
 	require.NoError(t, err)
 	relative, err := filepath.Rel(dir, client.LogPath())
@@ -432,4 +432,15 @@ func runPickerPTY(t *testing.T, executable string, client *daemon.Client) {
 	_, err = input.Write([]byte{3})
 	require.NoError(t, err)
 	require.NoError(t, awaitChannel(t, done))
+}
+
+// resolveStatusServer resolves the tmux server selected by the fixture's
+// environment, as the picker does.
+func resolveStatusServer(t testing.TB) observe.Server {
+	t.Helper()
+	client, err := tmux.New()
+	require.NoError(t, err)
+	server, err := observe.ResolveServer(t.Context(), client)
+	require.NoError(t, err)
+	return server
 }

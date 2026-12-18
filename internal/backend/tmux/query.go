@@ -162,10 +162,6 @@ type paneLine struct {
 
 const paneFieldCount = 13
 
-func parsePaneLine(line string) (paneLine, error) {
-	return parsePaneLineWithProgramInfo(line, false)
-}
-
 func parsePaneLineWithProgramInfo(line string, programInfo bool) (paneLine, error) {
 	count := paneFieldCount
 	if programInfo {

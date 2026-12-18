@@ -94,10 +94,6 @@ func (c *Client) dial(ctx context.Context) (net.Conn, error) {
 	return (&net.Dialer{}).DialContext(ctx, "unix", c.path)
 }
 
-func (c *Client) exchange(conn net.Conn, action string) (reply, error) {
-	return c.exchangeRequest(conn, request{Version: protocolVersion, Server: c.server, Action: action})
-}
-
 func (c *Client) exchangeRequest(conn net.Conn, req request) (reply, error) {
 	if err := writeFrame(conn, maxRequestBytes, req); err != nil {
 		return reply{}, err

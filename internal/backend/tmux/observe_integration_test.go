@@ -50,7 +50,7 @@ func nativeStatusFixtureWithBinary(t *testing.T, bin string) (*TmuxBackend, obse
 	require.NoError(t, err)
 	fields := strings.Split(strings.TrimSpace(out), "|")
 	require.Len(t, fields, 2)
-	server, err := b.StatusServer(ctx)
+	server, err := observe.ResolveServer(ctx, b.client)
 	require.NoError(t, err)
 	return b, server, fields[0], fields[1]
 }
