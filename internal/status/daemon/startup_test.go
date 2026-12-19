@@ -16,7 +16,6 @@ import (
 	"github.com/MuhametSmaili/hetki/internal/status"
 	"github.com/MuhametSmaili/hetki/internal/testenv"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/goleak"
 )
 
 func TestMain(m *testing.M) {
@@ -42,10 +41,7 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 
-	// Daemon children release their lock, which every fixture waits for, before
-	// they exit. Race builds then sleep for a second at exit, so the reaper of a
-	// stopped child can still be waiting when the suite ends.
-	goleak.VerifyTestMain(m, goleak.IgnoreAnyFunction("github.com/MuhametSmaili/hetki/internal/status/daemon.reap"))
+	os.Exit(testenv.RunWithoutLeaks(m))
 }
 
 func fixtureArguments(server string) func(context.Context) ([]string, error) {
