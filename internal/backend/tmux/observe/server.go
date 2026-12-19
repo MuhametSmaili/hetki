@@ -60,10 +60,19 @@ type Runner interface {
 	RunLimited(context.Context, int, ...string) (string, error)
 }
 
+// resolveTimeout bounds a query that only identifies the server.
+const resolveTimeout = 2 * time.Second
+
 // ResolveServer queries tmux once, then reads the server's start time from the OS.
 // The runner must stop on cancellation and obey its output limit.
 func ResolveServer(ctx context.Context, runner Runner) (Server, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	return ResolveServerWithin(ctx, runner, resolveTimeout)
+}
+
+// ResolveServerWithin is ResolveServer with a caller-chosen timeout, for
+// runners that add other work to the same tmux request.
+func ResolveServerWithin(ctx context.Context, runner Runner, timeout time.Duration) (Server, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	return resolveServer(ctx, runner, readProcessBirth)

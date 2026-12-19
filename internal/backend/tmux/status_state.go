@@ -11,11 +11,12 @@ import (
 )
 
 // QueryStateAndServer gets the picker rows and the server details in one tmux
-// request. Thus both describe the same server.
+// request. Thus both describe the same server. The request carries the full
+// picker inventory, so it gets the same timeout as QueryState.
 func (b *TmuxBackend) QueryStateAndServer(ctx context.Context) (backend.StateResult, observe.Server, error) {
 	query := LoadStateQuery{IncludeClients: isInsideTmux(), IncludeProgramInfo: true}
 	runner := stateQueryRunner{client: b.client, query: query}
-	server, err := observe.ResolveServer(ctx, &runner)
+	server, err := observe.ResolveServerWithin(ctx, &runner, queryTimeout)
 	if err != nil {
 		return backend.StateResult{}, observe.Server{}, err
 	}

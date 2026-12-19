@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -32,6 +33,24 @@ func TestStatusStateCarriesRowsInServerQuery(t *testing.T) {
 	require.Len(t, state.Sessions, 1)
 	require.Equal(t, "/bin/sh", state.Sessions[0].DefaultShell)
 	require.Equal(t, "%1", state.Sessions[0].Windows[0].Panes[0].ID)
+}
+
+func TestStatusStateUsesStateQueryTimeout(t *testing.T) {
+	t.Setenv("TMUX", "")
+	metadata := fmt.Sprintf("/fixture/socket|%d|123|3.8\n", os.Getpid())
+	var remaining time.Duration
+	b := &TmuxBackend{client: &MockClient{RunLimitedFunc: func(ctx context.Context, _ int, _ ...string) (string, error) {
+		deadline, ok := ctx.Deadline()
+		require.True(t, ok)
+		remaining = time.Until(deadline)
+		return metadata + "0\n0\n", nil
+	}}}
+
+	_, _, err := b.QueryStateAndServer(t.Context())
+
+	require.NoError(t, err)
+	require.Greater(t, remaining, 2*time.Second)
+	require.LessOrEqual(t, remaining, queryTimeout)
 }
 
 func TestStatusStateRejectsIncompleteAcquisition(t *testing.T) {
