@@ -2,7 +2,6 @@ package observe
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"iter"
 	"maps"
@@ -16,10 +15,6 @@ const (
 	maxInventoryBytes = 1 << 20
 	acquisitionBudget = 2 * time.Second
 )
-
-// ErrChanged means facts no longer match the acquisition target. Fresh inventory
-// is required; a failed capture does not establish an application state.
-var ErrChanged = errors.New("tmux observation facts changed")
 
 // Pane separates tmux pane facts from native root/foreground process lifetimes.
 // Command is tmux's display hint, not proof of the identity of an output writer.
@@ -73,8 +68,8 @@ func (i Inventory) Lookup(id string) (Pane, bool) {
 func (i Inventory) Problem(id string) error { return i.problems[id] }
 
 // Sampler performs synchronous bounded acquisitions. It retains no inventories,
-// screens, timers or workers. It selects the supplied socket for every CLI query.
-// Runner must support concurrent calls if its owner uses Inventory and Capture concurrently.
+// timers or workers. It selects the supplied socket for every CLI query.
+// Runner must support concurrent calls if its owner calls Inventory concurrently.
 type Sampler struct {
 	server  Server
 	runner  Runner
@@ -104,7 +99,7 @@ func NewSampler(server Server, runner Runner) (*Sampler, error) {
 //
 // The tmux read and the OS reads occur a few milliseconds apart. If a program
 // starts or stops in that time, one pane can have mixed facts. The next
-// inventory corrects them. Capture checks the facts again before it uses screen text.
+// inventory corrects them.
 func (s *Sampler) Inventory(ctx context.Context, revision uint64) (Inventory, error) {
 	if revision == 0 {
 		return Inventory{}, fmt.Errorf("inventory requires a nonzero revision")

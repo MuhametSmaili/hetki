@@ -33,7 +33,6 @@ type stubBackend struct {
 	attachCalls int
 	dryRunCalls int
 	lastActions []backend.Action
-	lastAttach  string
 }
 
 func (s *stubBackend) LayoutsMatch(desired, actual string) bool     { return desired == actual }
@@ -65,7 +64,6 @@ func (s *stubBackend) DryRun(actions []backend.Action) ([]string, error) {
 
 func (s *stubBackend) Attach(_ context.Context, session string) error {
 	s.attachCalls++
-	s.lastAttach = session
 	return nil
 }
 

@@ -91,7 +91,7 @@ func validateEvidence(sequence uint64, value status.Value) error {
 	}
 
 	if !value.ValidUntil.IsZero() {
-		return fmt.Errorf("protocol evidence cannot have a heartbeat lease")
+		return fmt.Errorf("status evidence cannot have its own deadline")
 	}
 
 	return nil

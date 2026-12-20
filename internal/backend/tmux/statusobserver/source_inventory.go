@@ -11,8 +11,8 @@ import (
 	"github.com/MuhametSmaili/hetki/internal/status/service"
 )
 
-// Validation includes inventory, connection startup and a possible capture ahead
-// of the next recovery pass. It is never extended by output or a stream reset.
+// Validation covers inventory and connection startup ahead of the next recovery
+// pass. It is never extended by output or a stream reset.
 const sourceValidation = 10 * time.Second
 
 type sourcePane struct {

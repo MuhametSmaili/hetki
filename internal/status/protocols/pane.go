@@ -11,15 +11,9 @@ import (
 	"github.com/MuhametSmaili/hetki/internal/terminalstream"
 )
 
-// Options selects application evidence.
-type Options struct {
-	ProgramStatus bool
-}
-
 // Pane owns the state of all supported protocols in one pane lifetime. Construct
 // it with New, serialize calls and do not copy it after use. It owns no workers.
 type Pane struct {
-	options      Options
 	decoder      terminalstream.Decoder
 	program      osc7501.Observer
 	withdrawn    bool
@@ -27,8 +21,8 @@ type Pane struct {
 	outcomeEnded bool
 }
 
-// New creates an independent pane observer with immutable source selection.
-func New(options Options) *Pane { return &Pane{options: options} }
+// New creates an independent pane observer.
+func New() *Pane { return &Pane{} }
 
 // Feed consumes borrowed terminal bytes in order. The boolean says whether an
 // returned observation should be published, including repeated reports and
@@ -99,9 +93,6 @@ func (p *Pane) handleFrame(frame terminalstream.Frame) bool {
 
 	switch string(selector) {
 	case "7501":
-		if !p.options.ProgramStatus {
-			return false
-		}
 		switch p.program.Handle(payload) {
 		case osc7501.Applied:
 			p.outcomeEnded = false

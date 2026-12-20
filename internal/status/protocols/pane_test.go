@@ -34,7 +34,7 @@ func TestCharmProgramStatusReports(t *testing.T) {
 				Progress: 42, HasProgress: true, Title: "Build 日本", Message: "Waiting: approve?",
 			})
 			require.NotEmpty(t, input)
-			pane := protocols.New(protocols.Options{ProgramStatus: true})
+			pane := protocols.New()
 			pane.Feed(report("state=working"))
 
 			var publish bool
@@ -66,7 +66,7 @@ func TestShellMarkersDoNotChangeApplicationStatus(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.state, func(t *testing.T) {
-			pane := protocols.New(protocols.Options{ProgramStatus: true})
+			pane := protocols.New()
 			pane.Feed(report("state=" + tc.state))
 			before := pane.Snapshot()
 
@@ -83,7 +83,7 @@ func TestShellMarkersDoNotChangeApplicationStatus(t *testing.T) {
 }
 
 func TestShellMarkersAloneDoNotCreateApplicationActivity(t *testing.T) {
-	pane := protocols.New(protocols.Options{ProgramStatus: true})
+	pane := protocols.New()
 
 	for _, payload := range []string{"A", "B", "C", "D;0", "A"} {
 		_, publish := pane.Feed(marker(payload))
@@ -94,7 +94,7 @@ func TestShellMarkersAloneDoNotCreateApplicationActivity(t *testing.T) {
 }
 
 func TestReportsAreDispatchedBetweenIgnoredShellMarkers(t *testing.T) {
-	pane := protocols.New(protocols.Options{ProgramStatus: true})
+	pane := protocols.New()
 	input := append(marker("C"), report("state=blocked")...)
 	input = append(input, marker("D;0")...)
 	input = append(input, marker("A;k=s")...)
@@ -110,7 +110,7 @@ func TestReportsAreDispatchedBetweenIgnoredShellMarkers(t *testing.T) {
 }
 
 func TestResetAndForegroundChangeHaveDifferentLifetimes(t *testing.T) {
-	pane := protocols.New(protocols.Options{ProgramStatus: true})
+	pane := protocols.New()
 	pane.Feed(report("state=done"))
 	observed := pane.Snapshot().OutcomeSince
 
@@ -141,7 +141,7 @@ func TestOnlyRootReportsCanReplaceAnEndedOutcome(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				pane := protocols.New(protocols.Options{ProgramStatus: true})
+				pane := protocols.New()
 				pane.Feed(report("state=done"))
 				pane.ForegroundChanged()
 				ended := pane.Snapshot()
@@ -177,7 +177,7 @@ func TestRepeatedRootOutcomeRetainsObservationTime(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				pane := protocols.New(protocols.Options{ProgramStatus: true})
+				pane := protocols.New()
 				first, _ := pane.Feed(report("state=done"))
 				time.Sleep(6 * time.Second)
 
@@ -194,7 +194,7 @@ func TestRepeatedRootOutcomeRetainsObservationTime(t *testing.T) {
 }
 
 func TestRISWithdrawsAndDiscardsPartialReport(t *testing.T) {
-	pane := protocols.New(protocols.Options{ProgramStatus: true})
+	pane := protocols.New()
 	pane.Feed(report("state=working"))
 	pane.Feed([]byte("\x1b]7501;state="))
 
@@ -205,16 +205,16 @@ func TestRISWithdrawsAndDiscardsPartialReport(t *testing.T) {
 	require.Equal(t, observation, pane.Snapshot())
 }
 
-func TestSelectionAndChunkBoundaries(t *testing.T) {
+func TestReportSurvivesAnyChunkBoundary(t *testing.T) {
 	input := append(report("state=working"), marker("C")...)
 	for split := 0; split <= len(input); split++ {
-		pane := protocols.New(protocols.Options{})
+		pane := protocols.New()
 
 		_, first := pane.Feed(input[:split])
 		_, second := pane.Feed(input[split:])
 		observation := pane.Snapshot()
 
-		require.False(t, first || second)
-		require.Equal(t, status.Unreported, observation.Activity)
+		require.True(t, first || second, "split at byte %d", split)
+		require.Equal(t, status.Working, observation.Activity, "split at byte %d", split)
 	}
 }

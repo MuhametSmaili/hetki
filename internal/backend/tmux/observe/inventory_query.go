@@ -52,7 +52,7 @@ func (s *Sampler) parseInventory(out string) (Inventory, error) {
 
 func addInventoryPane(i *Inventory, seen map[Location]bool, pane Pane, location Location) error {
 	if previous, exists := i.panes[pane.ID]; exists && previous != pane {
-		return fmt.Errorf("%w: conflicting linked pane %s", ErrChanged, pane.ID)
+		return fmt.Errorf("conflicting facts for linked tmux pane %s", pane.ID)
 	}
 	if seen[location] {
 		return fmt.Errorf("duplicate tmux pane location")

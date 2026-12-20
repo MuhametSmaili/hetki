@@ -21,7 +21,6 @@ func fixturePane() statusservice.Pane {
 			Root:       "shell-birth",
 			Foreground: "application-birth",
 			Connection: "connection-1",
-			Command:    "invocation-1",
 		},
 	}
 }
@@ -94,7 +93,6 @@ func TestChangedAndRestoredScopeRejectsOldReport(t *testing.T) {
 		{"root", func(p *statusservice.Pane) { p.Scope.Root = "replacement" }, status.Unknown},
 		{"foreground", func(p *statusservice.Pane) { p.Scope.Foreground = "replacement" }, status.Unknown},
 		{"connection", func(p *statusservice.Pane) { p.Scope.Connection = "replacement" }, status.Unknown},
-		{"command boundary", func(p *statusservice.Pane) { p.Scope.Command = "replacement" }, status.Unknown},
 		{"missing identity", func(p *statusservice.Pane) { p.Scope.Foreground = "" }, status.Unknown},
 	}
 	for _, tc := range cases {

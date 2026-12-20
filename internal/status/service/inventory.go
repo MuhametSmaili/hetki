@@ -11,12 +11,10 @@ import (
 const maxIdentityBytes = 256
 
 // Scope fields are incarnation tokens, not PIDs or reusable command names.
-// Command is optional and identifies a command incarnation when available.
 type Scope struct {
 	Root       string
 	Foreground string
 	Connection string
-	Command    string
 }
 
 type Pane struct {
@@ -170,7 +168,6 @@ func clonePane(pane Pane) Pane {
 	pane.Scope.Root = strings.Clone(pane.Scope.Root)
 	pane.Scope.Foreground = strings.Clone(pane.Scope.Foreground)
 	pane.Scope.Connection = strings.Clone(pane.Scope.Connection)
-	pane.Scope.Command = strings.Clone(pane.Scope.Command)
 	return pane
 }
 
@@ -201,7 +198,7 @@ func validatePane(server string, pane Pane) error {
 
 	identities := []string{
 		pane.Ref.ID, pane.Ref.Generation,
-		pane.Scope.Root, pane.Scope.Foreground, pane.Scope.Connection, pane.Scope.Command,
+		pane.Scope.Root, pane.Scope.Foreground, pane.Scope.Connection,
 	}
 	for _, identity := range identities {
 		if len(identity) > maxIdentityBytes {

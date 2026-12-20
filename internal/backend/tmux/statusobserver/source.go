@@ -222,7 +222,7 @@ func (s *Source) Output(scope Scope, data []byte) error {
 
 	if row.protocol == nil {
 		row.protocol = &protocolBinding{
-			pane: protocols.New(protocols.Options{ProgramStatus: true}),
+			pane: protocols.New(),
 		}
 		s.panes[scope.Pane] = row
 	}
