@@ -28,6 +28,28 @@ After a restart, status can remain missing until the app sends another report.
 
 The **Tracked** scope includes items with any current status.
 
+## Agents that ask before reporting
+
+Claude Code and pi report through OSC 7501 only after the terminal confirms support.
+tmux 3.8 and earlier never confirm it in time, so these agents report nothing by default.
+tmux 3.9 confirms support itself, and these agents then need no setup.
+
+For Claude Code, add hooks that send the reports instead:
+
+1. Copy [`hetki-status.sh`](https://github.com/MuhametSmaili/hetki/blob/main/integrations/claude-code/hetki-status.sh) to `~/.claude/hooks/` and make it executable.
+2. Add the `hooks` from [`settings.json`](https://github.com/MuhametSmaili/hetki/blob/main/integrations/claude-code/settings.json) to `~/.claude/settings.json`.
+3. Start a new Claude Code session in tmux.
+
+The script writes each report to the pane that runs Claude Code. Outside tmux, it does nothing.
+
+For pi, skip its support check by adding this line to your tmux configuration:
+
+```tmux
+set-environment -g PI_PROGRAM_STATUS 1
+```
+
+Reload the configuration, then start pi in a new pane.
+
 ## Tmux versions
 
 Status tracking uses tmux's native protocol and checks the server version.
@@ -74,6 +96,7 @@ An open picker starts the service again when needed.
 3. Check the reported tmux socket and build.
 4. Check the reported log path for service errors.
 5. Check that the app sends OSC 7501 reports or has a matching screen profile.
+   For Claude Code and pi on tmux 3.8 or earlier, see [Agents that ask before reporting](#agents-that-ask-before-reporting).
 
 If the service is absent, run `hetki service start`.
 If you changed profiles or need to replace a running build, run `hetki service restart`.
