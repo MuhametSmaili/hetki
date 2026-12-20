@@ -1,5 +1,26 @@
 # Changelog
 
+## [Unreleased]
+
+### Before you upgrade
+
+Hetki no longer reads screen profiles. Files in `status.d` are ignored, and an
+app that a profile matched shows no status until it sends OSC 7501 reports.
+Current Kiro CLI versions send these reports. `hetki service status` points out
+a leftover `status.d` directory, which you can delete.
+
+### Added
+
+- Setup for Claude Code and pi status on tmux 3.8 and earlier: Claude Code hooks
+  and pi's `PI_PROGRAM_STATUS` setting. See
+  [Agents that ask before reporting](docs/status.md#agents-that-ask-before-reporting).
+
+### Removed
+
+- Screen profiles, including the Kiro CLI 2.28 example profile. The status
+  service no longer captures pane contents, and its tmux queries no longer
+  include pane sizes.
+
 ## [v0.7.1] - 2026-12-18
 
 ### Fixed

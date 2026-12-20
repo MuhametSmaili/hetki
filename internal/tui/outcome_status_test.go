@@ -1,13 +1,10 @@
 package tui
 
 import (
-	"os"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/MuhametSmaili/hetki/internal/status"
-	"github.com/MuhametSmaili/hetki/internal/status/profile"
 	"github.com/MuhametSmaili/hetki/internal/tui/list"
 	"github.com/stretchr/testify/require"
 )
@@ -159,40 +156,4 @@ func TestWindowSuccessUsesEachPanesCompletionTime(t *testing.T) {
 
 	require.Equal(t, status.Completed, before.Outcome)
 	require.Equal(t, status.Value{State: status.Idle}, after)
-}
-
-func TestKiroScreenProfileUsesSharedIndicators(t *testing.T) {
-	data, err := os.ReadFile("../../integrations/pane-status/profiles/kiro-2.28.yaml")
-	require.NoError(t, err)
-	p, err := profile.Load(strings.NewReader(string(data)))
-	require.NoError(t, err)
-	now := time.Now().Truncate(time.Second)
-	cases := []struct {
-		name   string
-		footer string
-		glyph  string
-	}{
-		{"working", "›  Kiro is working · 1s · Type to steer · Ctrl+S to queue", "⠋"},
-		{"approval", " shell requires approval\n ❯ Yes, single permission\n esc to close · ↑↓ to navigate · ↵ to select · Tab to edit", "?"},
-		{"ready is idle not success", "›  ask a question or describe a task ↵\n /copy to clipboard", "○"},
-		{"unrecognized screen", "Choose a model", "·"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			result, err := p.Screen.Evaluate(tc.footer)
-			require.NoError(t, err)
-			pane := status.PaneRef{Server: "server", ID: "%1", Generation: "birth"}
-			values, err := status.NewSnapshot(map[status.PaneRef]status.Value{
-				pane: {State: result.State, ValidUntil: now.Add(time.Minute)},
-			})
-			require.NoError(t, err)
-			bindings := StatusBindings{list.ItemID{ID: "kiro"}: {pane}}
-
-			value := bindings.ValueAt(list.ItemID{ID: "kiro"}, values, now)
-			glyph := statusIndicator(value, now)
-
-			require.Equal(t, tc.glyph, glyph)
-			require.Equal(t, status.NoOutcome, value.Outcome)
-		})
-	}
 }

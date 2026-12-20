@@ -12,9 +12,9 @@ import (
 
 func TestOutcomeRenewsUntilReplacedOrInvalidated(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		pane := fixturePane(service.Protocol)
+		pane := fixturePane()
 		core := fixtureService(t, pane)
-		target := targetFor(t, core, pane, service.Protocol)
+		target := targetFor(t, core, pane)
 		require.NoError(t, core.Apply(target, 1, status.Value{State: status.Unknown, Outcome: status.Completed}))
 		before, err := core.ReadStatus(t.Context())
 		require.NoError(t, err)
@@ -42,9 +42,9 @@ func TestOutcomeRenewsUntilReplacedOrInvalidated(t *testing.T) {
 }
 
 func TestOutcomeChangeWakesReadersWithoutActivityChange(t *testing.T) {
-	pane := fixturePane(service.Protocol)
+	pane := fixturePane()
 	core := fixtureService(t, pane)
-	target := targetFor(t, core, pane, service.Protocol)
+	target := targetFor(t, core, pane)
 	for i, outcome := range []status.Outcome{status.Completed, status.Failed, status.NoOutcome} {
 		_, changes := core.Changes()
 
@@ -60,9 +60,9 @@ func TestOutcomeChangeWakesReadersWithoutActivityChange(t *testing.T) {
 
 func TestOutcomeObservationSurvivesRepeatsAndRestartsOnNewEvidence(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		pane := fixturePane(service.Protocol)
+		pane := fixturePane()
 		core := fixtureService(t, pane)
-		target := targetFor(t, core, pane, service.Protocol)
+		target := targetFor(t, core, pane)
 		started := time.Now()
 		success := status.Value{State: status.Unknown, Outcome: status.Completed, OutcomeSince: started}
 		require.NoError(t, core.Apply(target, 1, success))
@@ -105,9 +105,9 @@ func TestOutcomeObservationSurvivesRepeatsAndRestartsOnNewEvidence(t *testing.T)
 }
 
 func TestNewOutcomeObservationWakesReaders(t *testing.T) {
-	pane := fixturePane(service.Protocol)
+	pane := fixturePane()
 	core := fixtureService(t, pane)
-	target := targetFor(t, core, pane, service.Protocol)
+	target := targetFor(t, core, pane)
 	value := status.Value{State: status.Unknown, Outcome: status.Completed, OutcomeSince: time.Now().Add(-time.Minute)}
 	require.NoError(t, core.Apply(target, 1, value))
 	_, changes := core.Changes()
@@ -123,9 +123,9 @@ func TestNewOutcomeObservationWakesReaders(t *testing.T) {
 }
 
 func TestOutcomeLifetimeChangeWakesReadersAndSurvivesRenewal(t *testing.T) {
-	pane := fixturePane(service.Protocol)
+	pane := fixturePane()
 	core := fixtureService(t, pane)
-	target := targetFor(t, core, pane, service.Protocol)
+	target := targetFor(t, core, pane)
 	value := status.Value{State: status.Unknown, Outcome: status.Completed, OutcomeSince: time.Now()}
 	require.NoError(t, core.Apply(target, 1, value))
 	_, changes := core.Changes()
@@ -170,9 +170,9 @@ func TestEndedOutcomeDoesNotRestoreUnknownStatusAfterContinuityLoss(t *testing.T
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				pane := fixturePane(service.Protocol)
+				pane := fixturePane()
 				core := fixtureService(t, pane)
-				target := targetFor(t, core, pane, service.Protocol)
+				target := targetFor(t, core, pane)
 				require.NoError(t, core.Apply(target, 1, status.Value{
 					State: status.Unknown, Outcome: status.Completed, OutcomeSince: time.Now(), OutcomeEnded: true,
 				}))
@@ -192,14 +192,4 @@ func TestEndedOutcomeDoesNotRestoreUnknownStatusAfterContinuityLoss(t *testing.T
 			})
 		})
 	}
-}
-
-func TestScreenCannotSupplyUnvalidatedOutcome(t *testing.T) {
-	pane := fixturePane(service.Screen)
-	core := fixtureService(t, pane)
-	target := targetFor(t, core, pane, service.Screen)
-
-	err := core.Apply(target, 1, status.Value{State: status.Unknown, Outcome: status.Completed})
-
-	require.Error(t, err)
 }

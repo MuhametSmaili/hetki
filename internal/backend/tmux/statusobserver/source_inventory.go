@@ -2,7 +2,6 @@ package statusobserver
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"time"
@@ -17,26 +16,17 @@ import (
 const sourceValidation = 10 * time.Second
 
 type sourcePane struct {
-	facts     observe.Pane
-	root      observe.Process
-	valid     bool
-	selection Selection
-	stream    Scope
-	pane      service.Pane
-	protocol  *protocolBinding
+	facts    observe.Pane
+	root     observe.Process
+	valid    bool
+	stream   Scope
+	pane     service.Pane
+	protocol *protocolBinding
 }
 
 func (s *Source) prepare(inventory observe.Inventory) error {
-	selected := make(map[string]Selection)
-	for id, pane := range inventory.All() {
-		if s.selectProfile != nil {
-			selection := s.selectProfile(pane)
-			if err := validateSelection(selection); err != nil {
-				return fmt.Errorf("select pane %s profile: %w", id, err)
-			}
-
-			selected[id] = selection
-		}
+	if s.inspect != nil {
+		s.inspect(inventory)
 	}
 
 	s.mu.Lock()
@@ -55,7 +45,7 @@ func (s *Source) prepare(inventory observe.Inventory) error {
 	rows := make(map[string]sourcePane)
 	panes := make([]service.Pane, 0)
 	for id, facts := range inventory.All() {
-		row := s.reconcilePane(s.panes[id], facts, selected[id], inventory.Problem(id) == nil)
+		row := s.reconcilePane(s.panes[id], facts, inventory.Problem(id) == nil)
 		rows[id] = row
 		panes = append(panes, row.pane)
 	}
@@ -80,20 +70,7 @@ func (s *Source) prepare(inventory observe.Inventory) error {
 	return nil
 }
 
-func validateSelection(selection Selection) error {
-	if selection.Profile.Source == service.Screen {
-		if selection.Evaluate == nil {
-			return fmt.Errorf("screen profile requires an evaluator")
-		}
-		return validateScreenInterval(selection.PollInterval)
-	}
-	if selection.Evaluate != nil || selection.Region != (observe.Region{}) || selection.PollInterval != 0 {
-		return fmt.Errorf("screen evaluator, region or interval requires screen source selection")
-	}
-	return nil
-}
-
-func (s *Source) reconcilePane(previous sourcePane, facts observe.Pane, selected Selection, valid bool) sourcePane {
+func (s *Source) reconcilePane(previous sourcePane, facts observe.Pane, valid bool) sourcePane {
 	ref := previous.pane.Ref
 	if newPaneLife(previous, facts) {
 		s.generation++
@@ -104,22 +81,12 @@ func (s *Source) reconcilePane(previous sourcePane, facts observe.Pane, selected
 		}
 	}
 
-	// Missing native facts cannot establish that this pane's profile stopped matching.
-	if !valid && ref == previous.pane.Ref {
-		selected = previous.selection
-	}
-
 	row := sourcePane{
-		facts:     facts,
-		root:      previous.root,
-		valid:     valid,
-		selection: selected,
-		stream:    previous.stream,
-		pane: service.Pane{
-			Ref:      ref,
-			Profile:  selected.Profile,
-			Geometry: service.Geometry{Columns: facts.Columns, Rows: facts.Rows},
-		},
+		facts:  facts,
+		root:   previous.root,
+		valid:  valid,
+		stream: previous.stream,
+		pane:   service.Pane{Ref: ref},
 	}
 	if facts.Root.Identity() != "" {
 		row.root = facts.Root
@@ -168,28 +135,20 @@ func (s *Source) publish(inventory observe.Inventory, acquisitionErr error) erro
 	return nil
 }
 
+// publishLocked invalidates cached status after a failed acquisition, which
+// publish receives as a zero inventory. A successful inventory was already
+// applied by prepare.
 func (s *Source) publishLocked(inventory observe.Inventory) error {
-	if inventory.Revision() == 0 {
-		s.validatedUntil = time.Time{}
-		for _, row := range s.panes {
-			if row.protocol != nil {
-				row.protocol.reset()
-			}
-		}
-		s.revision++
-		return s.core.Invalidate(s.revision)
+	if inventory.Revision() != 0 {
+		return nil
 	}
 
-	plans := make([]ScreenPlan, 0)
+	s.validatedUntil = time.Time{}
 	for _, row := range s.panes {
-		if row.selection.Profile.Source == service.Screen {
-			plans = append(plans, ScreenPlan{
-				Pane:         row.pane.Ref,
-				Region:       row.selection.Region,
-				Evaluate:     row.selection.Evaluate,
-				PollInterval: row.selection.PollInterval,
-			})
+		if row.protocol != nil {
+			row.protocol.reset()
 		}
 	}
-	return s.screens.Update(inventory, plans)
+	s.revision++
+	return s.core.Invalidate(s.revision)
 }

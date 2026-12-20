@@ -7,27 +7,12 @@ import (
 
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 	"github.com/MuhametSmaili/hetki/internal/status"
-	"github.com/MuhametSmaili/hetki/internal/status/screen"
 	"github.com/MuhametSmaili/hetki/internal/status/service"
 	"github.com/stretchr/testify/require"
 )
 
 func protocolReport(payload string) []byte {
 	return []byte("\x1b]7501;" + payload + "\x1b\\")
-}
-
-func TestScreenSelectionDoesNotCollectProtocolEvidence(t *testing.T) {
-	s, row := sourceFixture(t)
-	s.screens = newScreens(s.core, successfulScreens)
-	selection := Selection{Profile: service.Profile{Source: service.Screen, Generation: "rules"}}
-	updateProtocolFacts(t, s, row.facts, selection, true)
-	scope := sourceScope(row.facts)
-	s.Reset(scope)
-
-	require.NoError(t, s.Output(scope, protocolReport("state=working")))
-
-	require.Nil(t, s.panes[row.facts.ID].protocol)
-	requireSourceState(t, s, row.pane.Ref, status.Unknown)
 }
 
 func requireSourceState(t *testing.T, s *Source, ref status.PaneRef, state status.State) {
@@ -92,7 +77,7 @@ func TestProtocolPanesCannotSharePartialMessages(t *testing.T) {
 	s, first := sourceFixture(t)
 	secondFacts := sourceFacts()
 	secondFacts.ID = "%2"
-	second := s.reconcilePane(sourcePane{}, secondFacts, Selection{}, true)
+	second := s.reconcilePane(sourcePane{}, secondFacts, true)
 	s.panes[secondFacts.ID] = second
 	s.revision++
 	require.NoError(t, s.core.UpdateInventory(service.Inventory{
@@ -113,24 +98,10 @@ func TestProtocolPanesCannotSharePartialMessages(t *testing.T) {
 	requireSourceState(t, s, second.pane.Ref, status.Idle)
 }
 
-func TestProtocolResizePreservesPartialInputAndRecords(t *testing.T) {
-	s, row := sourceFixture(t)
-	scope := sourceScope(row.facts)
-	s.Reset(scope)
-	require.NoError(t, s.Output(scope, []byte("\x1b]7501;state=work")))
-	facts := row.facts
-	facts.Columns++
-
-	row = updateProtocolFacts(t, s, facts, Selection{}, true)
-	require.NoError(t, s.Output(scope, []byte("ing\a")))
-
-	requireSourceState(t, s, row.pane.Ref, status.Working)
-}
-
-func updateProtocolFacts(t *testing.T, s *Source, facts observe.Pane, selected Selection, valid bool) sourcePane {
+func updateProtocolFacts(t *testing.T, s *Source, facts observe.Pane, valid bool) sourcePane {
 	t.Helper()
 	s.expireProtocols(time.Now())
-	row := s.reconcilePane(s.panes[facts.ID], facts, selected, valid)
+	row := s.reconcilePane(s.panes[facts.ID], facts, valid)
 	s.revision++
 	err := s.core.UpdateInventory(service.Inventory{
 		Revision:   s.revision,
@@ -156,7 +127,7 @@ func TestProtocolFreshInventoryCannotReviveExpiredPartialInput(t *testing.T) {
 		require.NoError(t, s.Output(scope, []byte("\x1b]7501;state=idle")))
 
 		time.Sleep(time.Minute + time.Second)
-		updateProtocolFacts(t, s, row.facts, Selection{}, true)
+		updateProtocolFacts(t, s, row.facts, true)
 		require.NoError(t, s.Output(scope, []byte("\a")))
 
 		requireSourceState(t, s, row.pane.Ref, status.Unknown)
@@ -171,7 +142,7 @@ func TestProtocolInventoryFailureDropsPartialInput(t *testing.T) {
 	require.NoError(t, s.Output(scope, []byte("\x1b]7501;state=idle")))
 
 	require.NoError(t, s.publishLocked(observe.Inventory{}))
-	updateProtocolFacts(t, s, row.facts, Selection{}, true)
+	updateProtocolFacts(t, s, row.facts, true)
 	require.NoError(t, s.Output(scope, []byte("\a")))
 
 	requireSourceState(t, s, row.pane.Ref, status.Unknown)
@@ -188,13 +159,13 @@ func TestProtocolOutcomeSurvivesConfirmedExitButNotRespawn(t *testing.T) {
 	facts.Root = observe.Process{}
 	facts.Foreground = observe.Process{}
 
-	dead := updateProtocolFacts(t, s, facts, Selection{}, false)
+	dead := updateProtocolFacts(t, s, facts, false)
 	s.Reset(Scope{Pane: facts.ID, Generation: 2})
 	observation := dead.protocol.pane.Snapshot()
 
 	require.Equal(t, status.Completed, observation.Outcome)
 	requireSourceState(t, s, dead.pane.Ref, status.Unknown)
-	respawn := updateProtocolFacts(t, s, row.facts, Selection{}, true)
+	respawn := updateProtocolFacts(t, s, row.facts, true)
 	require.NotEqual(t, dead.pane.Ref, respawn.pane.Ref)
 	require.Nil(t, respawn.protocol)
 }
@@ -208,7 +179,7 @@ func TestProtocolForegroundHandoffRetainsOnlyOutcome(t *testing.T) {
 	facts := row.facts
 	facts.Foreground.Birth = "next-owner"
 
-	row = updateProtocolFacts(t, s, facts, Selection{}, true)
+	row = updateProtocolFacts(t, s, facts, true)
 	scope.Foreground = facts.Foreground
 	scope.Generation++
 	s.Reset(scope)
@@ -227,37 +198,14 @@ func TestMissingProcessMetadataDoesNotProveExitOrReviveOutcome(t *testing.T) {
 	facts := row.facts
 	facts.Foreground = observe.Process{}
 
-	missing := updateProtocolFacts(t, s, facts, Selection{}, false)
+	missing := updateProtocolFacts(t, s, facts, false)
 	s.Reset(Scope{Pane: facts.ID, Root: facts.Root, Generation: 2})
 	outcome := missing.protocol.pane.Snapshot().Outcome
-	updateProtocolFacts(t, s, row.facts, Selection{}, true)
+	updateProtocolFacts(t, s, row.facts, true)
 	scope.Generation = 3
 	s.Reset(scope)
 	require.NoError(t, s.Output(scope, []byte("text")))
 
 	require.Equal(t, status.NoOutcome, outcome)
 	requireSourceState(t, s, row.pane.Ref, status.Unknown)
-}
-
-func TestScreenSelectionPreventsProtocolEvidenceAndRetirementClearsRecords(t *testing.T) {
-	s, row := sourceFixture(t)
-	s.screens = newScreens(s.core, successfulScreens)
-	scope := sourceScope(row.facts)
-	s.Reset(scope)
-	require.NoError(t, s.Output(scope, protocolReport("state=working")))
-	selection := Selection{
-		Profile: service.Profile{Source: service.Screen, Generation: "rules"},
-		Evaluate: func(string) (screen.Result, error) {
-			return screen.Result{State: status.Unknown, Reason: screen.NoMatch}, nil
-		},
-	}
-
-	selected := updateProtocolFacts(t, s, row.facts, selection, true)
-	require.NoError(t, s.Output(scope, protocolReport("state=idle")))
-
-	require.Nil(t, selected.protocol)
-	requireSourceState(t, s, row.pane.Ref, status.Unknown)
-	updateProtocolFacts(t, s, row.facts, Selection{}, true)
-	require.NoError(t, s.Output(scope, []byte("text")))
-	requireSourceState(t, s, row.pane.Ref, status.Unreported)
 }

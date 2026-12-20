@@ -30,9 +30,6 @@ type Pane struct {
 	Dead       bool
 	TTY        string
 	Command    string
-	Columns    int
-	Rows       int
-	Alternate  bool
 	Root       Process
 	Foreground Process
 }

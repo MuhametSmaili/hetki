@@ -115,7 +115,7 @@ func await(t *testing.T, done <-chan struct{}) {
 func fixtureTopology(revision uint64, sessions ...string) topology {
 	return topology{server: "server", revision: revision, panes: map[string]paneFacts{
 		"%1": {pane: observe.Pane{
-			ID: "%1", RootPID: 100, TTY: "/dev/fixture", Command: "app", Columns: 80, Rows: 30,
+			ID: "%1", RootPID: 100, TTY: "/dev/fixture", Command: "app",
 			Root: observe.Process{PID: 100, Birth: "root"}, Foreground: observe.Process{PID: 101, Birth: "foreground"},
 		}, sessions: sessions, valid: true},
 	}}
@@ -222,14 +222,13 @@ func TestStreamLossOfARemovedSessionIsNotAFailure(t *testing.T) {
 	})
 }
 
-func TestNativeScopeChangesResetButResizePreservesStream(t *testing.T) {
+func TestNativeScopeChangesResetStream(t *testing.T) {
 	cases := []struct {
 		name   string
 		change func(*paneFacts)
 		reset  bool
 		accept bool
 	}{
-		{"resize", func(p *paneFacts) { p.pane.Columns++ }, false, true},
 		{"foreground", func(p *paneFacts) { p.pane.Foreground.Birth = "new" }, true, true},
 		{"root", func(p *paneFacts) { p.pane.Root.Birth = "new" }, true, true},
 		{"command", func(p *paneFacts) { p.pane.Command = "other" }, true, true},

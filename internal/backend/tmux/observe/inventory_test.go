@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const testPaneRow = "$1|@1|%1|100|0|/dev/pts/1|cat|80|30|0\n"
+const testPaneRow = "$1|@1|%1|100|0|/dev/pts/1|cat\n"
 
 func testInventoryOutput(rows string) string { return "42|123|3.8\n" + rows }
 
@@ -79,7 +79,7 @@ func TestInventorySharesNativeReadsAndLinkedPaneFacts(t *testing.T) {
 
 func TestInventoryPreservesUnavailableVersusDead(t *testing.T) {
 	denied := errors.New("native access denied")
-	rows := testPaneRow + "$1|@1|%2||1||exited|80|30|0\n"
+	rows := testPaneRow + "$1|@1|%2||1||exited\n"
 	s := testSampler(t, func(context.Context, int, ...string) (string, error) {
 		return testInventoryOutput(rows), nil
 	})
@@ -100,10 +100,6 @@ func TestInventoryPreservesUnavailableVersusDead(t *testing.T) {
 	require.True(t, dead.Dead)
 	require.NoError(t, inventory.Problem("%2"))
 	require.Zero(t, dead.RootPID)
-	_, unavailableErr := inventory.Target("%1", Region{})
-	_, deadErr := inventory.Target("%2", Region{})
-	require.ErrorIs(t, unavailableErr, denied)
-	require.Error(t, deadErr)
 }
 
 func TestInventoryRejectsServerReplacedDuringSample(t *testing.T) {
@@ -134,12 +130,11 @@ func TestInventoryRejectsMalformedOrIncompleteQueries(t *testing.T) {
 		{"wrong server", "43|123|3.8\n" + testPaneRow},
 		{"truncated row", testInventoryOutput(strings.TrimSuffix(testPaneRow, "\n"))},
 		{"duplicate occurrence", testInventoryOutput(testPaneRow + testPaneRow)},
-		{"conflicting linked facts", testInventoryOutput(testPaneRow + "$2|@1|%1|101|0|/dev/pts/1|cat|80|30|0\n")},
+		{"conflicting linked facts", testInventoryOutput(testPaneRow + "$2|@1|%1|101|0|/dev/pts/1|cat\n")},
 		{"invalid flag", testInventoryOutput(strings.Replace(testPaneRow, "|0|", "|yes|", 1))},
 		{"missing live PID", testInventoryOutput(strings.Replace(testPaneRow, "|100|", "||", 1))},
 		{"oversize response", strings.Repeat("x", maxInventoryBytes+1)},
 		{"oversize row", testInventoryOutput(strings.Repeat("|", 1025) + "\n")},
-		{"invalid geometry", testInventoryOutput(strings.Replace(testPaneRow, "|80|30|", "|0|30|", 1))},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -156,7 +151,7 @@ func TestInventoryRejectsMalformedOrIncompleteQueries(t *testing.T) {
 func TestInventoryBoundsLinkedOccurrences(t *testing.T) {
 	var rows strings.Builder
 	for n := 0; n <= maxLocations; n++ {
-		fmt.Fprintf(&rows, "$%d|@1|%%1|100|0|/dev/pts/1|cat|80|30|0\n", n)
+		fmt.Fprintf(&rows, "$%d|@1|%%1|100|0|/dev/pts/1|cat\n", n)
 	}
 	s := testSampler(t, func(context.Context, int, ...string) (string, error) {
 		return testInventoryOutput(rows.String()), nil
@@ -170,7 +165,7 @@ func TestInventoryBoundsLinkedOccurrences(t *testing.T) {
 func TestInventoryEnforcesPaneLimitAndCancellation(t *testing.T) {
 	var rows strings.Builder
 	for n := 0; n <= maxInventoryPanes; n++ {
-		fmt.Fprintf(&rows, "$1|@1|%%%d|100|0|/dev/pts/1|cat|80|30|0\n", n)
+		fmt.Fprintf(&rows, "$1|@1|%%%d|100|0|/dev/pts/1|cat\n", n)
 	}
 	calls := 0
 	s := testSampler(t, func(context.Context, int, ...string) (string, error) {

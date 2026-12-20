@@ -19,7 +19,7 @@ func TestViewUsesCachedReportedPanesAndOwnsLocations(t *testing.T) {
 	require.Empty(t, empty.Locations)
 	scope := sourceScope(row.facts)
 	s.Reset(scope)
-	target, ok := s.core.Target(row.pane.Ref, service.Protocol)
+	target, ok := s.core.Target(row.pane.Ref)
 	require.True(t, ok)
 	require.NoError(t, s.core.Apply(target, 1, status.Value{State: status.Working}))
 

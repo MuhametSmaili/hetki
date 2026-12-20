@@ -13,7 +13,7 @@ func BenchmarkInventory(b *testing.B) {
 		b.Run(fmt.Sprintf("panes=%d", count), func(b *testing.B) {
 			var rows strings.Builder
 			for n := range count {
-				fmt.Fprintf(&rows, "$1|@%d|%%%d|%d|0|/dev/pts/%d|cat|80|30|0\n", n, n, 100+n, n)
+				fmt.Fprintf(&rows, "$1|@%d|%%%d|%d|0|/dev/pts/%d|cat\n", n, n, 100+n, n)
 			}
 			out := testInventoryOutput(rows.String())
 			runner := queryRunner(func(context.Context, int, ...string) (string, error) { return out, nil })

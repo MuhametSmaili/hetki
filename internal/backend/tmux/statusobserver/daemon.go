@@ -26,13 +26,7 @@ func EnsureDaemon(ctx context.Context, server observe.Server, executable string)
 	}
 
 	identity := server.Identity()
-	return daemon.Ensure(ctx, identity, buildinfo.Identity(), executable, func(ctx context.Context) ([]string, error) {
-		// Keep profile context in the caller's error until child startup can
-		// return an equally useful diagnostic instead of just an exit status.
-		if _, err := loadProfiles(ctx); err != nil {
-			return nil, err
-		}
-
+	return daemon.Ensure(ctx, identity, buildinfo.Identity(), executable, func(context.Context) ([]string, error) {
 		descriptor, err := json.Marshal(server)
 		if err != nil {
 			return nil, fmt.Errorf("encode status daemon server: %w", err)
@@ -102,11 +96,6 @@ func decodeServer(identity, descriptor string) (observe.Server, error) {
 }
 
 func startDaemonSource(ctx context.Context, server observe.Server, report func(error)) (*Source, error) {
-	catalog, err := loadProfiles(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	client, err := tmux.New()
 	if err != nil {
 		return nil, fmt.Errorf("create status tmux client: %w", err)
@@ -117,5 +106,5 @@ func startDaemonSource(ctx context.Context, server observe.Server, report func(e
 		return nil, fmt.Errorf("create status sampler: %w", err)
 	}
 
-	return NewSource(ctx, server, sampler, profileSelector(catalog), report)
+	return NewSource(ctx, server, sampler, report)
 }

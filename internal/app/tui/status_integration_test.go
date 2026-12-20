@@ -42,9 +42,9 @@ func TestNativePickerStartsReusesAndRebindsDaemon(t *testing.T) {
 	service.Options.Initial.View = ui.ViewTree
 	service.RunUI = func(ctx context.Context, _ list.Snapshot, options ui.Options, runtime ui.Runtime) (ui.Result, error) {
 		require.NotNil(t, runtime.Status.Read)
-		idle := awaitPickerValue(t, ctx, runtime.Status, status.Value{State: status.Idle}, nil)
+		idle := awaitPickerValue(t, ctx, runtime.Status, status.Value{State: status.Idle}, reportPaneState(run, "idle"))
 		require.Len(t, idle.Bindings, 2, "linked window occurrences share one pane")
-		assertNativeScreenRenewals(t, ctx, client, runtime.Status, idle)
+		assertNativeLeaseRenewals(t, ctx, client, runtime.Status, idle)
 		before := firstPaneRef(t, idle.Values)
 		for _, id := range []list.ItemID{destinationItemID("$0", "@0", "%0"), windowItemID("$0", "@0")} {
 			result, err := runtime.Dispatch(ui.ActionRequest{ActionID: ui.ActionToggleProjection})
@@ -53,10 +53,12 @@ func TestNativePickerStartsReusesAndRebindsDaemon(t *testing.T) {
 			require.Len(t, result.Status.Bindings, 2)
 			require.Equal(t, status.Idle, result.Status.Bindings.ValueAt(id, result.Status.Values, time.Now()).State, "replacement must carry status before another read")
 		}
-		run("send-keys", "-t", "%0", "-l", "--", "\x1b[2J\x1b[HAPPROVAL\n")
+		reportPaneState(run, "blocked")()
 		awaitPickerValue(t, ctx, runtime.Status, status.Value{State: status.Blocked}, nil)
-		run("respawn-pane", "-k", "-t", "%0", "stty -echo; printf 'READY\n'; exec cat")
+		run("respawn-pane", "-k", "-t", "%0", "stty -echo; exec cat")
 		require.Eventually(t, func() bool {
+			// The report repeats until the daemon has bound the new pane.
+			reportPaneState(run, "idle")()
 			readCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 			defer cancel()
 			update := runtime.Status.Read(readCtx, 0)
@@ -76,7 +78,15 @@ func TestNativePickerStartsReusesAndRebindsDaemon(t *testing.T) {
 	require.Equal(t, first, second)
 }
 
-func assertNativeScreenRenewals(t *testing.T, ctx context.Context, client *daemon.Client, options ui.StatusOptions, initial ui.StatusUpdate) {
+// reportPaneState returns a probe that makes the fixture's cat pane echo an
+// OSC 7501 report. Repeated reports of one state are idempotent.
+func reportPaneState(run func(...string) string, state string) func() {
+	return func() {
+		run("send-keys", "-t", "%0", "-l", "--", "\x1b]7501;state="+state+"\a\n")
+	}
+}
+
+func assertNativeLeaseRenewals(t *testing.T, ctx context.Context, client *daemon.Client, options ui.StatusOptions, initial ui.StatusUpdate) {
 	t.Helper()
 	pane := firstPaneRef(t, initial.Values)
 	deadline := initial.Values.Lookup(pane).ValidUntil
@@ -195,7 +205,6 @@ func servePickerSource(t *testing.T, client *daemon.Client, identity string, sou
 func TestNativePickerDeliversProtocolOutcomes(t *testing.T) {
 	executable := buildPickerExecutable(t)
 	b, client, run := pickerDaemonFixture(t)
-	require.NoError(t, os.Remove(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "hetki", "status.d", "cat.yaml")))
 	runPickerPTY(t, executable, client)
 	adapter := newLiveAdapter(func() (Backend, error) { return b, nil }, nil, nil)
 
@@ -203,9 +212,7 @@ func TestNativePickerDeliversProtocolOutcomes(t *testing.T) {
 	service.Options.Initial.View = ui.ViewTree
 	service.RunUI = func(ctx context.Context, _ list.Snapshot, options ui.Options, runtime ui.Runtime) (ui.Result, error) {
 		// Only the readiness probe repeats; every transition below is sent once.
-		ready := awaitPickerValue(t, ctx, runtime.Status, status.Value{State: status.Idle}, func() {
-			run("send-keys", "-t", "%0", "-l", "--", "\x1b]7501;state=idle\a\n")
-		})
+		ready := awaitPickerValue(t, ctx, runtime.Status, status.Value{State: status.Idle}, reportPaneState(run, "idle"))
 		require.Len(t, ready.Bindings, 2, "both linked occurrences must receive the report")
 
 		for _, tc := range []struct {
@@ -218,7 +225,7 @@ func TestNativePickerDeliversProtocolOutcomes(t *testing.T) {
 			{"working", status.Value{State: status.Working}},
 			{"clear", status.Value{}},
 		} {
-			run("send-keys", "-t", "%0", "-l", "--", "\x1b]7501;state="+tc.report+"\a\n")
+			reportPaneState(run, tc.report)()
 			update := awaitPickerValue(t, ctx, runtime.Status, tc.want, nil)
 			if tc.report == "done" {
 				assertPickerSuccessAges(t, ctx, runtime.Status, update, run)
@@ -320,7 +327,7 @@ func pickerDaemonFixture(t testing.TB) (statusobserver.Backend, *daemon.Client, 
 		require.NoError(t, err, "%s", out)
 		return strings.TrimSpace(string(out))
 	}
-	run("new-session", "-d", "-s", "first", "-x", "80", "-y", "24", "stty -echo; printf 'READY\n'; exec cat")
+	run("new-session", "-d", "-s", "first", "-x", "80", "-y", "24", "stty -echo; exec cat")
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
@@ -330,22 +337,6 @@ func pickerDaemonFixture(t testing.TB) (statusobserver.Backend, *daemon.Client, 
 	pid := run("display-message", "-p", "#{pid}")
 	t.Setenv("TMUX", fmt.Sprintf("%s,%s,0", socket, pid))
 	run("new-session", "-d", "-s", "linked", "-t", "first")
-	configDir := filepath.Join(dir, "hetki", "status.d")
-	require.NoError(t, os.MkdirAll(configDir, 0700))
-	require.NoError(t, os.WriteFile(filepath.Join(configDir, "cat.yaml"), []byte(`version: 2
-id: fixture
-match: {command: cat}
-source:
-  type: screen
-  screen:
-    poll_interval: 2s
-    region: {last_nonblank_rows: 12}
-    rules:
-      - state: idle
-        all: [{contains: READY}]
-      - state: blocked
-        all: [{contains: APPROVAL}]
-`), 0600))
 	b, err := tmux.NewBackend()
 	require.NoError(t, err)
 	server := resolveStatusServer(t)

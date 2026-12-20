@@ -17,7 +17,7 @@ func TestNativeProtocolReportsReachCacheAndSurviveAttachedExit(t *testing.T) {
 	defer cancel()
 	_, err := runner.RunLimited(ctx, 4096, "set-window-option", "-t", id, "remain-on-exit", "on")
 	require.NoError(t, err)
-	source, err := NewSource(ctx, server, sampler, nil, func(err error) {
+	source, err := NewSource(ctx, server, sampler, func(err error) {
 		t.Errorf("unexpected source error: %v", err)
 	})
 	require.NoError(t, err)
@@ -68,7 +68,7 @@ func TestNativeReportAfterUnterminatedControlString(t *testing.T) {
 	runner, server, sampler, id, _ := nativeStreamsFixture(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	source, err := NewSource(ctx, server, sampler, nil, func(err error) {
+	source, err := NewSource(ctx, server, sampler, func(err error) {
 		t.Errorf("unexpected source error: %v", err)
 	})
 	require.NoError(t, err)

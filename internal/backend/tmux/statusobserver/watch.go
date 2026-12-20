@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
-	"github.com/MuhametSmaili/hetki/internal/status/service"
 )
 
 const (
@@ -24,13 +23,11 @@ const (
 // error terminates the watch. publish receives
 // each acquired inventory and any acquisition/reconciliation error for service
 // updates and diagnostics. An acquisition failure has a zero inventory. publish
-// must be bounded; its own error terminates the watch. Optional screens share
-// this loop and timer; due inventory takes priority over a batch.
+// must be bounded; its own error terminates the watch.
 func watch(
 	ctx context.Context,
 	sampler *observe.Sampler,
 	streams *Streams,
-	screens *Screens,
 	prepare func(observe.Inventory) error,
 	publish func(observe.Inventory, error) error,
 ) (err error) {
@@ -42,14 +39,7 @@ func watch(
 		return fmt.Errorf("inventory watch already running")
 	}
 	defer streams.watching.Store(false)
-	if screens != nil {
-		if !screens.watching.CompareAndSwap(false, true) {
-			return fmt.Errorf("screen scheduler already running")
-		}
-		defer screens.watching.Store(false)
-	}
 	defer streams.invalidate()
-	defer func() { err = errors.Join(err, screens.clear()) }()
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -64,10 +54,9 @@ func watch(
 	loop := inventoryLoop{
 		changes:   streams.Changes(),
 		nextRetry: streams.nextRetry,
-		screens:   screens,
 		refresh: func(ctx context.Context) (bool, error) {
 			revision++
-			return refreshInventory(ctx, sampler.Inventory, streams, screens, revision, prepare, publish)
+			return refreshInventory(ctx, sampler.Inventory, streams, revision, prepare, publish)
 		},
 	}
 	return loop.run(ctx)
@@ -77,7 +66,6 @@ func refreshInventory(
 	ctx context.Context,
 	acquire func(context.Context, uint64) (observe.Inventory, error),
 	streams *Streams,
-	screens *Screens,
 	revision uint64,
 	prepare func(observe.Inventory) error,
 	publish func(observe.Inventory, error) error,
@@ -86,7 +74,6 @@ func refreshInventory(
 	failed := err != nil
 	if failed {
 		streams.invalidate()
-		err = errors.Join(err, screens.clear())
 	} else {
 		if prepare != nil {
 			if err := prepare(inventory); err != nil {
@@ -114,7 +101,6 @@ type inventoryLoop struct {
 	changes   <-chan struct{}
 	nextRetry func() time.Time
 	refresh   func(context.Context) (failed bool, err error)
-	screens   *Screens
 }
 
 type inventorySchedule struct {
@@ -131,15 +117,13 @@ func (l inventoryLoop) run(ctx context.Context) error {
 	hints := l.changes
 	for {
 		inventoryAt := later(earlier(schedule.due, l.nextRetry()), schedule.floor)
-		wakeAt := earlier(inventoryAt, l.screens.nextCapture())
-		timer.Reset(max(0, time.Until(wakeAt)))
+		timer.Reset(max(0, time.Until(inventoryAt)))
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-hints:
 			schedule.due = earlier(schedule.due, time.Now().Add(hintDelay))
 			hints = nil
-		case <-l.screens.changes():
 		case <-timer.C:
 			refreshed, err := l.step(ctx, inventoryAt, &schedule)
 			if err != nil {
@@ -157,7 +141,7 @@ func (l inventoryLoop) step(ctx context.Context, inventoryAt time.Time, schedule
 		return false, err
 	}
 	if time.Now().Before(inventoryAt) {
-		return false, l.captureScreens(ctx)
+		return false, nil
 	}
 
 	// Hints already queued are covered by this acquisition. Later hints survive.
@@ -171,20 +155,6 @@ func (l inventoryLoop) step(ctx context.Context, inventoryAt time.Time, schedule
 	}
 	schedule.due, schedule.floor, schedule.failures = nextRefresh(failed, schedule.failures)
 	return true, nil
-}
-
-func (l inventoryLoop) captureScreens(ctx context.Context) error {
-	err := l.screens.runBatch(ctx)
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	if err != nil {
-		l.screens.report(err)
-	}
-	if errors.Is(err, service.ErrClosed) || errors.Is(err, observe.ErrServerChanged) {
-		return err
-	}
-	return nil
 }
 
 func nextRefresh(failed bool, failures uint8) (time.Time, time.Time, uint8) {

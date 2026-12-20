@@ -81,7 +81,7 @@ onBeforeUnmount(() => observer?.disconnect())
             Press Tab to show panes with a current status in the Tracked scope.
           </p>
           <p class="note">
-            Status needs enabled app reports or a screen profile you configure.
+            Status needs apps that send OSC 7501 status reports.
             Ordinary terminal output alone does not provide status.
           </p>
           <a class="more" :href="withBase('/status')">How status works <PhArrowRight :size="14" weight="bold" /></a>

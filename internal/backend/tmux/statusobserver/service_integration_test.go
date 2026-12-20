@@ -44,15 +44,13 @@ func TestNativeServiceStartAndStop(t *testing.T) {
 	require.NoError(t, err)
 	awaitDaemonSubscription(t, t.Context(), runner, before.PID)
 
-	invalidProfile := writeConfiguredProfile(t, "bad.yaml", "version: invalid\n")
-
 	output, err = runServiceCommand(t, executable, "start")
 	after, pingErr := client.Ping(t.Context())
 
 	require.NoError(t, err, "%s", output)
 	require.Equal(t, "Status service is running.\n", string(output))
 	require.NoError(t, pingErr)
-	require.Equal(t, before, after, "start must reuse the daemon and its loaded profiles")
+	require.Equal(t, before, after, "start must reuse the running daemon")
 
 	output, err = runServiceCommand(t, executable, "stop")
 
@@ -64,7 +62,6 @@ func TestNativeServiceStartAndStop(t *testing.T) {
 
 	require.NoError(t, err, "%s", output)
 	require.Equal(t, "Status service is not listening.\n", string(output))
-	require.NoError(t, os.Remove(invalidProfile))
 
 	output, err = runServiceCommand(t, executable, "start")
 	after, pingErr = client.Ping(t.Context())
@@ -105,28 +102,6 @@ func TestNativeServiceRestart(t *testing.T) {
 	awaitDaemonSubscription(t, t.Context(), runner, after.PID)
 }
 
-func TestNativeRestartPreservesDaemonOnInvalidProfiles(t *testing.T) {
-	executable := buildDaemonExecutable(t)
-	_, server, _, _, _ := nativeStreamsFixture(t)
-	t.Setenv("TMUX", fmt.Sprintf("%s,%d,0", server.Socket, server.PID))
-	client := daemonClientFixture(t, server.Identity())
-	_, err := EnsureDaemon(t.Context(), server, executable)
-	require.NoError(t, err)
-	before, err := client.Ping(t.Context())
-	require.NoError(t, err)
-	writeConfiguredProfile(t, "bad.yaml", "version: invalid\n")
-
-	output, err := runServiceCommand(t, executable, "restart")
-
-	require.Error(t, err, "%s", output)
-	require.Contains(t, string(output), "validate restart profiles")
-	require.Contains(t, string(output), "bad.yaml")
-	require.NotContains(t, string(output), "Status service is running.")
-	after, err := client.Ping(t.Context())
-	require.NoError(t, err)
-	require.Equal(t, before, after)
-}
-
 func TestNativeRestartDoesNotStartAfterStopFailure(t *testing.T) {
 	executable := buildDaemonExecutable(t)
 	_, server, _, _, _ := nativeStreamsFixture(t)
@@ -150,27 +125,6 @@ func TestNativeRestartDoesNotStartAfterStopFailure(t *testing.T) {
 	require.Equal(t, before, after)
 }
 
-func TestNativeServiceStartReportsProfileFailure(t *testing.T) {
-	executable := buildDaemonExecutable(t)
-	_, server, _, _, _ := nativeStreamsFixture(t)
-	t.Setenv("TMUX", fmt.Sprintf("%s,%d,0", server.Socket, server.PID))
-	t.Setenv("TMUX_TMPDIR", os.Getenv("HOME"))
-	client := daemonClientFixture(t, server.Identity())
-	writeConfiguredProfile(t, "bad.yaml", "version: invalid\n")
-
-	output, err := runServiceCommand(t, executable, "start")
-	_, pingErr := client.Ping(t.Context())
-	_, logErr := os.Lstat(client.LogPath())
-
-	var exit *exec.ExitError
-	require.ErrorAs(t, err, &exit, "%s", output)
-	require.Equal(t, 1, exit.ExitCode())
-	require.Contains(t, string(output), "bad.yaml")
-	require.NotContains(t, string(output), "Status service is running.")
-	require.ErrorIs(t, pingErr, os.ErrNotExist)
-	require.ErrorIs(t, logErr, os.ErrNotExist)
-}
-
 func TestNativeServiceCommands(t *testing.T) {
 	executable := buildDaemonExecutable(t)
 
@@ -178,7 +132,6 @@ func TestNativeServiceCommands(t *testing.T) {
 		_, server, _, _, _ := nativeStreamsFixture(t)
 		t.Setenv("TMUX", fmt.Sprintf("%s,%d,0", server.Socket, server.PID))
 		t.Setenv("TMUX_TMPDIR", os.Getenv("HOME"))
-		writeConfiguredProfile(t, "bad.yaml", "version: invalid\n")
 
 		result, err := InspectService(t.Context())
 		output, commandErr := runServiceCommand(t, executable, "status")
@@ -262,7 +215,6 @@ func TestNativeServiceCommands(t *testing.T) {
 		require.NoError(t, err)
 		before, err := client.Ping(t.Context())
 		require.NoError(t, err)
-		writeConfiguredProfile(t, "bad.yaml", "version: invalid\n")
 
 		result, err := InspectService(t.Context())
 		output, commandErr := runServiceCommand(t, executable, "status")

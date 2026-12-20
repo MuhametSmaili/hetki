@@ -32,7 +32,7 @@ See [getting started](docs/getting-started.md) for views, pane previews, and you
 Read the [documentation](https://hetki.smaili.dev).
 
 - [Workspaces](docs/workspaces.md): save and start tmux setups.
-- [Application status](docs/status.md): activity indicators, profiles, and troubleshooting.
+- [Application status](docs/status.md): activity indicators, agent setup, and troubleshooting.
 - [Configuration](docs/configuration.md): picker defaults, flags, and layout.
 - [Key bindings](docs/key-bindings.md) and [theme](docs/theme.md): customize the picker.
 - [Shell completion](docs/shell-completion.md): Bash and Zsh setup.

@@ -68,7 +68,7 @@ func (p *protocolBinding) resetStream(previous, next Scope, dead bool) {
 
 func reconcileProtocol(previous, next sourcePane) *protocolBinding {
 	p := previous.protocol
-	if p == nil || previous.pane.Ref != next.pane.Ref || previous.pane.Profile != next.pane.Profile {
+	if p == nil || previous.pane.Ref != next.pane.Ref {
 		return nil
 	}
 
@@ -105,7 +105,7 @@ func (s *Source) bindProtocol(row sourcePane) (bool, error) {
 		return false, nil
 	}
 
-	target, available := s.core.Target(row.pane.Ref, row.pane.EvidenceSource())
+	target, available := s.core.Target(row.pane.Ref)
 	if !available {
 		if row.facts.Dead {
 			p.processExited()

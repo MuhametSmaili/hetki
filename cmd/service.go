@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux/statusobserver"
 	"github.com/MuhametSmaili/hetki/internal/buildinfo"
+	"github.com/MuhametSmaili/hetki/internal/config"
 	"github.com/MuhametSmaili/hetki/internal/status/daemon"
 	"github.com/MuhametSmaili/hetki/internal/terminal"
 	"github.com/spf13/cobra"
@@ -53,7 +56,11 @@ The picker and restart replace a service from another hetki build.`,
 				return err
 			}
 
-			return writeServiceStatus(cmd.OutOrStdout(), result, buildinfo.Identity())
+			if err := writeServiceStatus(cmd.OutOrStdout(), result, buildinfo.Identity()); err != nil {
+				return err
+			}
+
+			return writeRetiredProfilesNotice(cmd.OutOrStdout(), config.DefaultPath)
 		},
 	})
 	command.AddCommand(&cobra.Command{
@@ -107,7 +114,6 @@ Cancellation or timeout does not undo an accepted shutdown request.`,
 		Long: `Restart the status service for the tmux server selected by your environment.
 
 Requires a running tmux server. If the service is absent, this command starts it.
-Invalid profiles leave the existing service running.
 A failure after shutdown acceptance can leave the service stopped.`,
 		Args:              cobra.NoArgs,
 		ValidArgsFunction: cobra.NoFileCompletions,
@@ -132,6 +138,33 @@ func writeServiceStatus(output io.Writer, result statusobserver.ServiceStatus, c
 	_, err = fmt.Fprintf(output, "Status service: %s\nTmux socket: %s\n%sLog: %s\n",
 		state, terminal.Sanitize(result.Server.Socket), instance, terminal.Sanitize(result.Daemon.LogPath))
 	return err
+}
+
+// writeRetiredProfilesNotice tells users who still have a status.d directory
+// that Hetki no longer reads screen profiles. Remove it once upgrades from v0.7
+// are uncommon.
+func writeRetiredProfilesNotice(output io.Writer, configPath func() (string, error)) error {
+	dir, found := retiredProfilesDir(configPath)
+	if !found {
+		return nil
+	}
+
+	_, err := fmt.Fprintf(output, "Note: Hetki no longer reads screen profiles, so %s is unused.\n", terminal.Sanitize(dir))
+	return err
+}
+
+// retiredProfilesDir reports whether the former status.d directory exists. The
+// check is advisory: an unknown configuration root or a failed check reports
+// no directory rather than failing the status command.
+func retiredProfilesDir(configPath func() (string, error)) (string, bool) {
+	path, err := configPath()
+	if err != nil {
+		return "", false
+	}
+
+	dir := filepath.Join(filepath.Dir(path), "status.d")
+	info, err := os.Stat(dir)
+	return dir, err == nil && info.IsDir()
 }
 
 // describeServiceState returns the state label and, only for a running

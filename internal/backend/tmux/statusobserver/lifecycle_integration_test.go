@@ -4,7 +4,6 @@ package statusobserver
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,8 +15,6 @@ import (
 
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 	"github.com/MuhametSmaili/hetki/internal/status"
-	"github.com/MuhametSmaili/hetki/internal/status/screen"
-	"github.com/MuhametSmaili/hetki/internal/status/service"
 	ui "github.com/MuhametSmaili/hetki/internal/tui"
 	"github.com/MuhametSmaili/hetki/internal/tui/list"
 	"github.com/stretchr/testify/require"
@@ -32,8 +29,9 @@ func TestNativeActivityClearsOnShellReturnWithoutMarkers(t *testing.T) {
 	reached, release := make(chan struct{}), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	var gate sync.Once
-	selectProfile := func(facts observe.Pane) Selection {
-		if facts.ID == id && pause.Load() && facts.Foreground == facts.Root {
+	inspect := func(inventory observe.Inventory) {
+		facts, found := inventory.Lookup(id)
+		if found && pause.Load() && facts.Foreground == facts.Root {
 			gate.Do(func() {
 				close(reached)
 				select {
@@ -42,11 +40,10 @@ func TestNativeActivityClearsOnShellReturnWithoutMarkers(t *testing.T) {
 				}
 			})
 		}
-		return Selection{}
 	}
-	source, err := NewSource(ctx, server, sampler, selectProfile, func(err error) {
+	source, err := newSource(ctx, server, sampler, func(err error) {
 		t.Errorf("unexpected source error: %v", err)
-	})
+	}, inspect)
 	require.NoError(t, err)
 	defer func() {
 		unblock()
@@ -89,7 +86,7 @@ func TestNativeOutcomesDisappearAfterShellReturn(t *testing.T) {
 			defer cancel()
 			script := strings.Replace(foregroundLifecycleFixture, "state=working", "state="+tc.report, 1)
 			startLifecycleShell(t, ctx, runner, id, script)
-			source, err := NewSource(ctx, server, sampler, nil, func(err error) {
+			source, err := NewSource(ctx, server, sampler, func(err error) {
 				t.Errorf("unexpected source error: %v", err)
 			})
 			require.NoError(t, err)
@@ -128,8 +125,9 @@ func TestNativeEarlyChildReportSurvivesForegroundRefresh(t *testing.T) {
 	reached, release := make(chan struct{}), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	var gate sync.Once
-	selectProfile := func(facts observe.Pane) Selection {
-		if facts.ID == id && armed.Load() && facts.Foreground != facts.Root {
+	inspect := func(inventory observe.Inventory) {
+		facts, found := inventory.Lookup(id)
+		if found && armed.Load() && facts.Foreground != facts.Root {
 			gate.Do(func() {
 				close(reached)
 				select {
@@ -138,11 +136,10 @@ func TestNativeEarlyChildReportSurvivesForegroundRefresh(t *testing.T) {
 				}
 			})
 		}
-		return Selection{}
 	}
-	source, err := NewSource(ctx, server, sampler, selectProfile, func(err error) {
+	source, err := newSource(ctx, server, sampler, func(err error) {
 		t.Errorf("unexpected source error: %v", err)
-	})
+	}, inspect)
 	require.NoError(t, err)
 	defer func() {
 		unblock()
@@ -168,51 +165,6 @@ func TestNativeEarlyChildReportSurvivesForegroundRefresh(t *testing.T) {
 	sendShellInput(t, ctx, runner, id, "finish")
 	awaitLifecycleForeground(t, source, id, false)
 	requireSourceState(t, source, ref, status.Withdrawn)
-}
-
-func TestNativeScreenProfileReleaseReturnsShellToUnreported(t *testing.T) {
-	runner, server, sampler, id, _ := nativeStreamsFixture(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	defer cancel()
-	script := strings.Replace(foregroundLifecycleFixture, `printf "\033]7501;state=working\007"`, `printf "WORKING\n"`, 1)
-	startLifecycleShell(t, ctx, runner, id, script)
-	evaluator, err := screen.Compile(screen.Config{
-		LastNonblankRows: 4,
-		Rules: []screen.Rule{{
-			State: status.Working,
-			All:   []screen.Matcher{{Contains: "WORKING"}},
-		}},
-	})
-	require.NoError(t, err)
-	selectProfile := func(facts observe.Pane) Selection {
-		if facts.Foreground.Identity() == "" || facts.Foreground == facts.Root {
-			return Selection{}
-		}
-		return Selection{
-			Profile:  service.Profile{Source: service.Screen, Generation: "child-fixture"},
-			Evaluate: evaluator.Evaluate,
-		}
-	}
-	source, err := NewSource(ctx, server, sampler, selectProfile, func(err error) {
-		// A capture racing the child's exit must reject its old native facts.
-		if !errors.Is(err, observe.ErrChanged) {
-			t.Errorf("unexpected source error: %v", err)
-		}
-	})
-	require.NoError(t, err)
-	defer func() { require.NoError(t, source.Close()) }()
-	ref := awaitSourcePane(t, source, id, "")
-	sendShellInput(t, ctx, runner, id, "run")
-	awaitLifecycleForeground(t, source, id, true)
-	sendShellInput(t, ctx, runner, id, "begin")
-	awaitLifecycleState(t, source, ref, status.Working)
-
-	sendShellInput(t, ctx, runner, id, "finish")
-	awaitLifecycleForeground(t, source, id, false)
-	sendShellInput(t, ctx, runner, id, "continue")
-	refreshLifecycleSource(t, source)
-
-	requireSourceState(t, source, ref, status.Unreported)
 }
 
 func startLifecycleShell(t *testing.T, ctx context.Context, runner nativeRunner, id, content string) {

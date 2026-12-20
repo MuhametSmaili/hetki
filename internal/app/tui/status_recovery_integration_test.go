@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -132,11 +131,11 @@ func TestNativePickerRecoversFromUnavailableViewWithoutReconnecting(t *testing.T
 }
 
 func TestNativePickerRecoversAfterDaemonLoss(t *testing.T) {
-	b, client, _ := pickerDaemonFixture(t)
+	b, client, run := pickerDaemonFixture(t)
 	adapter := newLiveAdapter(func() (Backend, error) { return b, nil }, nil, nil)
 	service := Service{Options: ui.DefaultOptions(), Driver: adapter}
 	service.RunUI = func(ctx context.Context, _ list.Snapshot, options ui.Options, runtime ui.Runtime) (ui.Result, error) {
-		initial := awaitPickerValue(t, ctx, runtime.Status, status.Value{State: status.Idle}, nil)
+		initial := awaitPickerValue(t, ctx, runtime.Status, status.Value{State: status.Idle}, reportPaneState(run, "idle"))
 		before, err := client.Ping(ctx)
 		require.NoError(t, err)
 		stopCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -151,33 +150,12 @@ func TestNativePickerRecoversAfterDaemonLoss(t *testing.T) {
 		require.Nil(t, failed.Bindings)
 		pane := firstPaneRef(t, initial.Values)
 		require.Equal(t, status.Unknown, failed.Values.Lookup(pane).State)
-		recovered := awaitPickerValue(t, ctx, runtime.Status, status.Value{State: status.Idle}, nil)
+		// A new daemon has no status until the app reports again.
+		recovered := awaitPickerValue(t, ctx, runtime.Status, status.Value{State: status.Idle}, reportPaneState(run, "idle"))
 		after, err := client.Ping(ctx)
 		require.NoError(t, err)
 		require.NotEqual(t, before.Epoch, after.Epoch)
 		require.Len(t, recovered.Bindings, 2)
-		return ui.Result{}, nil
-	}
-
-	require.NoError(t, service.Run(t.Context()))
-}
-
-func TestNativePickerRecoversAfterProfileCorrection(t *testing.T) {
-	b, _, _ := pickerDaemonFixture(t)
-	path := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "hetki", "status.d", "cat.yaml")
-	profile, err := os.ReadFile(path)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(path, []byte("invalid: profile\n"), 0600))
-	adapter := newLiveAdapter(func() (Backend, error) { return b, nil }, nil, nil)
-	service := Service{Options: ui.DefaultOptions(), Driver: adapter}
-	service.RunUI = func(ctx context.Context, _ list.Snapshot, options ui.Options, runtime ui.Runtime) (ui.Result, error) {
-		failed := runtime.Status.Read(ctx, 0)
-		require.Error(t, failed.Err)
-
-		require.NoError(t, os.WriteFile(path, profile, 0600))
-		recovered := awaitPickerValue(t, ctx, runtime.Status, status.Value{State: status.Idle}, nil)
-
-		require.Len(t, recovered.Bindings, 2, "the same reader must recover both linked occurrences")
 		return ui.Result{}, nil
 	}
 

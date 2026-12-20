@@ -18,8 +18,6 @@ func sourceFacts() observe.Pane {
 		RootPID:    100,
 		TTY:        "/dev/fixture",
 		Command:    "shell",
-		Columns:    80,
-		Rows:       30,
 		Root:       observe.Process{PID: 100, Birth: "root"},
 		Foreground: observe.Process{PID: 101, Birth: "foreground"},
 	}
@@ -42,7 +40,6 @@ func TestSourcePaneIncarnationSeparatesRootAndStreamLifetimes(t *testing.T) {
 		replaced bool
 	}{
 		{"unchanged", func(*observe.Pane) {}, false},
-		{"resize", func(p *observe.Pane) { p.Columns++ }, false},
 		{"foreground handoff", func(p *observe.Pane) { p.Foreground.Birth = "other" }, false},
 		{
 			name: "missing process metadata",
@@ -72,11 +69,11 @@ func TestSourcePaneIncarnationSeparatesRootAndStreamLifetimes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &Source{server: "server", epoch: "fixture"}
 			facts := sourceFacts()
-			before := s.reconcilePane(sourcePane{}, facts, Selection{}, true)
+			before := s.reconcilePane(sourcePane{}, facts, true)
 			before.stream = sourceScope(facts)
 			tc.change(&facts)
 
-			after := s.reconcilePane(before, facts, Selection{}, true)
+			after := s.reconcilePane(before, facts, true)
 
 			require.Equal(t, tc.replaced, before.pane.Ref != after.pane.Ref)
 			if facts.Dead || facts.Root.Identity() == "" || facts.Foreground != before.facts.Foreground {
@@ -89,15 +86,15 @@ func TestSourcePaneIncarnationSeparatesRootAndStreamLifetimes(t *testing.T) {
 func TestSourceRetainsRootIdentityAcrossMissingMetadata(t *testing.T) {
 	s := &Source{server: "server", epoch: "fixture"}
 	facts := sourceFacts()
-	before := s.reconcilePane(sourcePane{}, facts, Selection{}, true)
+	before := s.reconcilePane(sourcePane{}, facts, true)
 	unavailable := facts
 	unavailable.Root = observe.Process{}
-	missing := s.reconcilePane(before, unavailable, Selection{}, false)
+	missing := s.reconcilePane(before, unavailable, false)
 
-	restored := s.reconcilePane(missing, facts, Selection{}, true)
+	restored := s.reconcilePane(missing, facts, true)
 	facts.Root.Birth = "replacement"
-	reused := s.reconcilePane(missing, facts, Selection{}, true)
-	removedAndReturned := s.reconcilePane(sourcePane{}, facts, Selection{}, true)
+	reused := s.reconcilePane(missing, facts, true)
+	removedAndReturned := s.reconcilePane(sourcePane{}, facts, true)
 
 	require.Equal(t, before.pane.Ref, restored.pane.Ref)
 	require.NotEqual(t, before.pane.Ref, reused.pane.Ref)
@@ -123,7 +120,7 @@ func sourceFixture(t *testing.T) (*Source, sourcePane) {
 		revision:       1,
 		validatedUntil: time.Now().Add(time.Minute),
 	}
-	row := s.reconcilePane(sourcePane{}, sourceFacts(), Selection{}, true)
+	row := s.reconcilePane(sourcePane{}, sourceFacts(), true)
 	s.panes = map[string]sourcePane{row.pane.Ref.ID: row}
 	err = core.UpdateInventory(service.Inventory{
 		Revision:   1,
@@ -139,7 +136,7 @@ func TestSourceResetRevokesEvidenceBeforeNewOutput(t *testing.T) {
 	s, row := sourceFixture(t)
 	scope := sourceScope(row.facts)
 	s.Reset(scope)
-	old, ok := s.core.Target(row.pane.Ref, service.Protocol)
+	old, ok := s.core.Target(row.pane.Ref)
 	require.True(t, ok)
 	require.NoError(t, s.core.Apply(old, 1, status.Value{State: status.Working}))
 
@@ -155,7 +152,7 @@ func TestSourceResetRevokesEvidenceBeforeNewOutput(t *testing.T) {
 	require.Equal(t, row.pane.Ref, s.panes[row.facts.ID].pane.Ref)
 
 	s.Reset(Scope{Pane: row.facts.ID})
-	_, available := s.core.Target(row.pane.Ref, service.Protocol)
+	_, available := s.core.Target(row.pane.Ref)
 	require.False(t, available)
 }
 
@@ -171,34 +168,11 @@ func TestSourceBareOutputRemainsUnreported(t *testing.T) {
 	require.Equal(t, status.Unreported, snapshot.At(row.pane.Ref, time.Now()))
 }
 
-func TestSourceOutputDirtiesOnlyCurrentSelectedScreen(t *testing.T) {
-	s, row := sourceFixture(t)
-	s.screens = newScreens(s.core, successfulScreens)
-	entry := &screenEntry{}
-	s.screens.entries[row.facts.ID] = entry
-	scope := sourceScope(row.facts)
-	s.Reset(scope)
-	require.NoError(t, s.Output(scope, []byte("generic output")))
-	require.True(t, entry.firstDirty.IsZero())
-
-	row = s.panes[row.facts.ID]
-	row.selection.Profile = service.Profile{Source: service.Screen, Generation: "screen"}
-	s.panes[row.facts.ID] = row
-	stale := scope
-	stale.Generation++
-
-	require.NoError(t, s.Output(stale, []byte("stale output")))
-	require.True(t, entry.firstDirty.IsZero())
-	require.NoError(t, s.Output(scope, []byte("selected output")))
-
-	require.False(t, entry.firstDirty.IsZero())
-}
-
 func TestSourceQueryFailureRevokesTargetsWithoutRetiringPane(t *testing.T) {
 	s, row := sourceFixture(t)
 	scope := sourceScope(row.facts)
 	s.Reset(scope)
-	target, available := s.core.Target(row.pane.Ref, service.Protocol)
+	target, available := s.core.Target(row.pane.Ref)
 	require.True(t, available)
 	require.NoError(t, s.core.Apply(target, 1, status.Value{State: status.Working}))
 

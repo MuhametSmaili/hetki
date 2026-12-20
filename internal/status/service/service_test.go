@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func fixturePane(source statusservice.Source) statusservice.Pane {
-	pane := statusservice.Pane{
+func fixturePane() statusservice.Pane {
+	return statusservice.Pane{
 		Ref: status.PaneRef{Server: "server-birth", ID: "%1", Generation: "pane-birth"},
 		Scope: statusservice.Scope{
 			Root:       "shell-birth",
@@ -23,13 +23,7 @@ func fixturePane(source statusservice.Source) statusservice.Pane {
 			Connection: "connection-1",
 			Command:    "invocation-1",
 		},
-		Geometry: statusservice.Geometry{Columns: 100, Rows: 30},
 	}
-	if source != "" {
-		pane.Profile = statusservice.Profile{Source: source, Generation: "profile-1"}
-	}
-
-	return pane
 }
 
 func fixtureService(t testing.TB, panes ...statusservice.Pane) *statusservice.Service {
@@ -52,47 +46,34 @@ func inventory(revision uint64, panes ...statusservice.Pane) statusservice.Inven
 	}
 }
 
-func targetFor(t testing.TB, service *statusservice.Service, pane statusservice.Pane, source statusservice.Source) statusservice.Target {
+func targetFor(t testing.TB, service *statusservice.Service, pane statusservice.Pane) statusservice.Target {
 	t.Helper()
 
-	target, ok := service.Target(pane.Ref, source)
-	require.True(t, ok, "expected a target for the selected source")
+	target, ok := service.Target(pane.Ref)
+	require.True(t, ok, "expected a target for the pane")
 	return target
 }
 
-func TestSelectedSourceControlsAvailability(t *testing.T) {
+func TestReportedStateIsReadBack(t *testing.T) {
 	cases := []struct {
-		name    string
-		profile statusservice.Source
-		report  status.State
-		want    status.State
+		name   string
+		report status.State
+		want   status.State
 	}{
-		{name: "no evidence", want: status.Unreported},
-		{name: "generic protocol", report: status.Working, want: status.Working},
+		{name: "no report", want: status.Unreported},
+		{name: "activity report", report: status.Working, want: status.Working},
 		{name: "explicit clear", report: status.Withdrawn, want: status.Withdrawn},
-		{name: "missing screen evidence", profile: statusservice.Screen, want: status.Unknown},
-		{name: "screen evidence", profile: statusservice.Screen, report: status.Blocked, want: status.Blocked},
-		{name: "screen failure", profile: statusservice.Screen, report: status.Unknown, want: status.Unknown},
-		{name: "missing profiled protocol", profile: statusservice.Protocol, want: status.Unknown},
-		{name: "profiled protocol", profile: statusservice.Protocol, report: status.Idle, want: status.Idle},
+		{name: "unknown report", report: status.Unknown, want: status.Unknown},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			pane := fixturePane(tc.profile)
+			pane := fixturePane()
 			service := fixtureService(t, pane)
-			source := statusservice.Protocol
-			if tc.profile == statusservice.Screen {
-				source = statusservice.Screen
-			}
-			target := targetFor(t, service, pane, source)
-			value := status.Value{State: tc.report}
-			if source == statusservice.Screen && tc.report == status.Blocked {
-				value.ValidUntil = time.Now().Add(time.Second)
-			}
+			target := targetFor(t, service, pane)
 
 			var applyErr error
 			if tc.report != status.Unreported {
-				applyErr = service.Apply(target, 1, value)
+				applyErr = service.Apply(target, 1, status.Value{State: tc.report})
 			}
 			snapshot, readErr := service.ReadStatus(t.Context())
 
@@ -103,75 +84,31 @@ func TestSelectedSourceControlsAvailability(t *testing.T) {
 	}
 }
 
-func TestScreenClaimDoesNotFallBackToProtocol(t *testing.T) {
-	pane := fixturePane("")
-	service := fixtureService(t, pane)
-	protocol := targetFor(t, service, pane, statusservice.Protocol)
-	require.NoError(t, service.Apply(protocol, 1, status.Value{State: status.Working}))
-	pane.Profile = statusservice.Profile{Source: statusservice.Screen, Generation: "screen-profile-1"}
-	require.NoError(t, service.UpdateInventory(inventory(2, pane)))
-
-	lateErr := service.Apply(protocol, 2, status.Value{State: status.Idle})
-	_, available := service.Target(pane.Ref, statusservice.Protocol)
-	snapshot, readErr := service.ReadStatus(t.Context())
-
-	require.ErrorIs(t, lateErr, statusservice.ErrStale)
-	require.False(t, available)
-	require.NoError(t, readErr)
-	require.Equal(t, status.Unknown, snapshot.At(pane.Ref, time.Now()))
-}
-
-func TestProfileRemovalReleasesClaimAndRejectsOldEvidence(t *testing.T) {
-	for _, source := range []statusservice.Source{statusservice.Screen, statusservice.Protocol} {
-		t.Run(string(source), func(t *testing.T) {
-			pane := fixturePane(source)
-			service := fixtureService(t, pane)
-			old := targetFor(t, service, pane, source)
-			require.NoError(t, service.Apply(old, 1, status.Value{State: status.Unknown}))
-			pane.Profile = statusservice.Profile{}
-
-			require.NoError(t, service.UpdateInventory(inventory(2, pane)))
-			require.NoError(t, service.UpdateInventory(inventory(3, pane)))
-			snapshot, err := service.ReadStatus(t.Context())
-
-			require.NoError(t, err)
-			require.Equal(t, status.Unreported, snapshot.At(pane.Ref, time.Now()))
-			require.ErrorIs(t, service.Apply(old, 2, status.Value{State: status.Unknown}), statusservice.ErrStale)
-			fresh := targetFor(t, service, pane, statusservice.Protocol)
-			require.NoError(t, service.Apply(fresh, 1, status.Value{State: status.Blocked}))
-			snapshot, err = service.ReadStatus(t.Context())
-			require.NoError(t, err)
-			require.Equal(t, status.Blocked, snapshot.At(pane.Ref, time.Now()))
-		})
-	}
-}
-
-func TestChangedAndRestoredScopeRejectsOldCapture(t *testing.T) {
+func TestChangedAndRestoredScopeRejectsOldReport(t *testing.T) {
 	cases := []struct {
 		name   string
 		change func(*statusservice.Pane)
+		want   status.State
 	}{
-		{"pane incarnation", func(p *statusservice.Pane) { p.Ref.Generation = "replacement" }},
-		{"root", func(p *statusservice.Pane) { p.Scope.Root = "replacement" }},
-		{"foreground", func(p *statusservice.Pane) { p.Scope.Foreground = "replacement" }},
-		{"connection", func(p *statusservice.Pane) { p.Scope.Connection = "replacement" }},
-		{"command boundary", func(p *statusservice.Pane) { p.Scope.Command = "replacement" }},
-		{"profile", func(p *statusservice.Pane) { p.Profile.Generation = "replacement" }},
-		{"geometry", func(p *statusservice.Pane) { p.Geometry.Columns++ }},
-		{"missing identity", func(p *statusservice.Pane) { p.Scope.Foreground = "" }},
+		{"pane incarnation", func(p *statusservice.Pane) { p.Ref.Generation = "replacement" }, status.Unreported},
+		{"root", func(p *statusservice.Pane) { p.Scope.Root = "replacement" }, status.Unknown},
+		{"foreground", func(p *statusservice.Pane) { p.Scope.Foreground = "replacement" }, status.Unknown},
+		{"connection", func(p *statusservice.Pane) { p.Scope.Connection = "replacement" }, status.Unknown},
+		{"command boundary", func(p *statusservice.Pane) { p.Scope.Command = "replacement" }, status.Unknown},
+		{"missing identity", func(p *statusservice.Pane) { p.Scope.Foreground = "" }, status.Unknown},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			pane := fixturePane(statusservice.Screen)
+			pane := fixturePane()
 			service := fixtureService(t, pane)
-			old := targetFor(t, service, pane, statusservice.Screen)
-			working := status.Value{State: status.Working, ValidUntil: time.Now().Add(time.Minute)}
+			old := targetFor(t, service, pane)
+			working := status.Value{State: status.Working}
 			require.NoError(t, service.Apply(old, 1, working))
 			changed := pane
 			tc.change(&changed)
 			require.NoError(t, service.UpdateInventory(inventory(2, changed)))
 			require.NoError(t, service.UpdateInventory(inventory(3, pane)))
-			fresh := targetFor(t, service, pane, statusservice.Screen)
+			fresh := targetFor(t, service, pane)
 
 			lateErr := service.Apply(old, 2, working)
 			invalidated, invalidatedErr := service.ReadStatus(t.Context())
@@ -180,7 +117,7 @@ func TestChangedAndRestoredScopeRejectsOldCapture(t *testing.T) {
 
 			require.ErrorIs(t, lateErr, statusservice.ErrStale)
 			require.NoError(t, invalidatedErr)
-			require.Equal(t, status.Unknown, invalidated.At(pane.Ref, time.Now()))
+			require.Equal(t, tc.want, invalidated.At(pane.Ref, time.Now()))
 			require.NoError(t, freshErr)
 			require.NoError(t, recoveredErr)
 			require.Equal(t, status.Working, recovered.At(pane.Ref, time.Now()))
@@ -188,45 +125,35 @@ func TestChangedAndRestoredScopeRejectsOldCapture(t *testing.T) {
 	}
 }
 
-func TestInventoryRefreshKeepsProtocolButDoesNotRefreshCapture(t *testing.T) {
+func TestInventoryRefreshRenewsReports(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		protocolPane := fixturePane("")
-		screenPane := fixturePane(statusservice.Screen)
-		screenPane.Ref.ID = "%2"
-		service := fixtureService(t, protocolPane, screenPane)
-		protocol := targetFor(t, service, protocolPane, statusservice.Protocol)
-		screen := targetFor(t, service, screenPane, statusservice.Screen)
-		require.NoError(t, service.Apply(protocol, 1, status.Value{State: status.Working}))
-		require.NoError(t, service.Apply(screen, 1, status.Value{
-			State: status.Blocked, ValidUntil: time.Now().Add(3 * time.Second),
-		}))
+		pane := fixturePane()
+		service := fixtureService(t, pane)
+		target := targetFor(t, service, pane)
+		require.NoError(t, service.Apply(target, 1, status.Value{State: status.Working}))
 		original, err := service.ReadStatus(t.Context())
 		require.NoError(t, err)
 		time.Sleep(2 * time.Second)
-		protocolPane.Geometry.Columns++
 
-		refreshErr := service.UpdateInventory(inventory(2, protocolPane, screenPane))
-		time.Sleep(2 * time.Second)
+		refreshErr := service.UpdateInventory(inventory(2, pane))
 		snapshot, readErr := service.ReadStatus(t.Context())
 
 		require.NoError(t, refreshErr)
 		require.NoError(t, readErr)
-		require.Equal(t, status.Working, snapshot.At(protocolPane.Ref, time.Now()))
-		require.Equal(t, status.Unknown, snapshot.At(screenPane.Ref, time.Now()))
-		require.Equal(t, original.Lookup(screenPane.Ref).ValidUntil, snapshot.Lookup(screenPane.Ref).ValidUntil)
-		require.True(t, snapshot.Lookup(protocolPane.Ref).ValidUntil.After(original.Lookup(protocolPane.Ref).ValidUntil))
+		require.Equal(t, status.Working, snapshot.At(pane.Ref, time.Now()))
+		require.True(t, snapshot.Lookup(pane.Ref).ValidUntil.After(original.Lookup(pane.Ref).ValidUntil))
 	})
 }
 
 func TestInventoryGapRequiresFreshEvidence(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		pane := fixturePane("")
+		pane := fixturePane()
 		service := fixtureService(t, pane)
-		old := targetFor(t, service, pane, statusservice.Protocol)
+		old := targetFor(t, service, pane)
 		require.NoError(t, service.Apply(old, 1, status.Value{State: status.Working}))
 		time.Sleep(time.Minute)
 
-		_, duringGap := service.Target(pane.Ref, statusservice.Protocol)
+		_, duringGap := service.Target(pane.Ref)
 		refreshErr := service.UpdateInventory(inventory(2, pane))
 		lateErr := service.Apply(old, 2, status.Value{State: status.Idle})
 		snapshot, readErr := service.ReadStatus(t.Context())
@@ -240,13 +167,13 @@ func TestInventoryGapRequiresFreshEvidence(t *testing.T) {
 }
 
 func TestInvalidationPreservesAbsentWithdrawnAndUnknownDistinctions(t *testing.T) {
-	absent := fixturePane("")
+	absent := fixturePane()
 	withdrawn, active := absent, absent
 	withdrawn.Ref.ID = "%2"
 	active.Ref.ID = "%3"
 	service := fixtureService(t, absent, withdrawn, active)
-	clearTarget := targetFor(t, service, withdrawn, statusservice.Protocol)
-	activeTarget := targetFor(t, service, active, statusservice.Protocol)
+	clearTarget := targetFor(t, service, withdrawn)
+	activeTarget := targetFor(t, service, active)
 	require.NoError(t, service.Apply(clearTarget, 1, status.Value{State: status.Withdrawn}))
 	require.NoError(t, service.Apply(activeTarget, 1, status.Value{State: status.Working}))
 
@@ -266,45 +193,38 @@ func TestInvalidationPreservesAbsentWithdrawnAndUnknownDistinctions(t *testing.T
 	require.Equal(t, status.Unknown, snapshot.At(active.Ref, time.Now()))
 }
 
-func TestOutOfOrderCaptureCannotUndoFailure(t *testing.T) {
-	pane := fixturePane(statusservice.Screen)
+func TestOutOfOrderReportCannotUndoNewerReport(t *testing.T) {
+	pane := fixturePane()
 	service := fixtureService(t, pane)
-	target := targetFor(t, service, pane, statusservice.Screen)
+	target := targetFor(t, service, pane)
 	require.NoError(t, service.Apply(target, 2, status.Value{State: status.Unknown}))
 
-	lateErr := service.Apply(target, 1, status.Value{State: status.Working, ValidUntil: time.Now().Add(time.Second)})
-	expiredErr := service.Apply(target, 3, status.Value{State: status.Idle, ValidUntil: time.Now().Add(-time.Second)})
+	lateErr := service.Apply(target, 1, status.Value{State: status.Working})
 	snapshot, readErr := service.ReadStatus(t.Context())
 
 	require.ErrorIs(t, lateErr, statusservice.ErrStale)
-	require.ErrorIs(t, expiredErr, statusservice.ErrStale)
 	require.NoError(t, readErr)
 	require.Equal(t, status.Unknown, snapshot.At(pane.Ref, time.Now()))
 }
 
 func TestInvalidEvidenceCannotOverwriteCurrentStatus(t *testing.T) {
 	cases := []struct {
-		name   string
-		source statusservice.Source
-		value  status.Value
+		name     string
+		sequence uint64
+		value    status.Value
 	}{
-		{"absence is not clear", statusservice.Protocol, status.Value{}},
-		{"protocol has no heartbeat", statusservice.Protocol, status.Value{State: status.Idle, ValidUntil: time.Now().Add(time.Minute)}},
-		{"screen needs freshness", statusservice.Screen, status.Value{State: status.Working}},
-		{"screen cannot clear", statusservice.Screen, status.Value{State: status.Withdrawn}},
+		{"absence is not clear", 2, status.Value{}},
+		{"reports have no heartbeat", 2, status.Value{State: status.Idle, ValidUntil: time.Now().Add(time.Minute)}},
+		{"missing sequence", 0, status.Value{State: status.Idle}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			pane := fixturePane(tc.source)
+			pane := fixturePane()
 			service := fixtureService(t, pane)
-			target := targetFor(t, service, pane, tc.source)
-			valid := status.Value{State: status.Blocked}
-			if tc.source == statusservice.Screen {
-				valid.ValidUntil = time.Now().Add(time.Minute)
-			}
-			require.NoError(t, service.Apply(target, 1, valid))
+			target := targetFor(t, service, pane)
+			require.NoError(t, service.Apply(target, 1, status.Value{State: status.Blocked}))
 
-			applyErr := service.Apply(target, 2, tc.value)
+			applyErr := service.Apply(target, tc.sequence, tc.value)
 			snapshot, readErr := service.ReadStatus(t.Context())
 
 			require.Error(t, applyErr)
@@ -315,9 +235,9 @@ func TestInvalidEvidenceCannotOverwriteCurrentStatus(t *testing.T) {
 }
 
 func TestTargetCannotCrossServiceInstances(t *testing.T) {
-	pane := fixturePane("")
+	pane := fixturePane()
 	previous := fixtureService(t, pane)
-	target := targetFor(t, previous, pane, statusservice.Protocol)
+	target := targetFor(t, previous, pane)
 	current := fixtureService(t, pane)
 
 	err := current.Apply(target, 1, status.Value{State: status.Working})
@@ -340,14 +260,13 @@ func TestInvalidInventoryIsRejectedAtomically(t *testing.T) {
 			i.Panes = append(i.Panes, duplicate)
 		}},
 		{"oversized identity", func(i *statusservice.Inventory) { i.Panes[0].Scope.Root = strings.Repeat("x", 257) }},
-		{"unknown source", func(i *statusservice.Inventory) { i.Panes[0].Profile.Source = "other" }},
 		{"pane cap", func(i *statusservice.Inventory) { i.Panes = make([]statusservice.Pane, status.MaxPanes+1) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			pane := fixturePane("")
+			pane := fixturePane()
 			service := fixtureService(t, pane)
-			target := targetFor(t, service, pane, statusservice.Protocol)
+			target := targetFor(t, service, pane)
 			require.NoError(t, service.Apply(target, 1, status.Value{State: status.Working}))
 			invalid := inventory(2, pane)
 			tc.change(&invalid)
@@ -363,9 +282,9 @@ func TestInvalidInventoryIsRejectedAtomically(t *testing.T) {
 }
 
 func TestRetirementAndClosePreservePreviouslyReturnedSnapshots(t *testing.T) {
-	pane := fixturePane("")
+	pane := fixturePane()
 	service := fixtureService(t, pane)
-	target := targetFor(t, service, pane, statusservice.Protocol)
+	target := targetFor(t, service, pane)
 	require.NoError(t, service.Apply(target, 1, status.Value{State: status.Working}))
 	original, err := service.ReadStatus(t.Context())
 	require.NoError(t, err)
@@ -399,9 +318,9 @@ func TestReadHonorsCancellation(t *testing.T) {
 
 func TestConcurrentReadersAndEvidenceUpdates(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		pane := fixturePane("")
+		pane := fixturePane()
 		service := fixtureService(t, pane)
-		target := targetFor(t, service, pane, statusservice.Protocol)
+		target := targetFor(t, service, pane)
 		require.NoError(t, service.Apply(target, 1, status.Value{State: status.Working}))
 		var workers sync.WaitGroup
 		errs := make(chan error, 4)

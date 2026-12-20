@@ -82,7 +82,7 @@ func TestProtocolOutcomesReachCacheAndEndOnNewEvidence(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			require.NoError(t, s.Output(scope, tc.input))
-			updateProtocolFacts(t, s, row.facts, Selection{}, true)
+			updateProtocolFacts(t, s, row.facts, true)
 
 			snapshot, err := s.ReadStatus(t.Context())
 			require.NoError(t, err)
@@ -100,7 +100,7 @@ func TestOutcomeSurvivesVerifiedShellReturnButNotStreamLoss(t *testing.T) {
 	facts := row.facts
 	facts.Foreground = facts.Root
 
-	updateProtocolFacts(t, s, facts, Selection{}, true)
+	updateProtocolFacts(t, s, facts, true)
 	scope.Foreground = facts.Foreground
 	scope.Generation++
 	s.Reset(scope)
@@ -141,7 +141,7 @@ func TestOutcomesAfterShellReturnDisappear(t *testing.T) {
 				facts := row.facts
 				facts.Foreground = facts.Root
 
-				updateProtocolFacts(t, s, facts, Selection{}, true)
+				updateProtocolFacts(t, s, facts, true)
 				scope.Foreground = facts.Foreground
 				scope.Generation++
 				s.Reset(scope)
@@ -165,7 +165,7 @@ func TestAnotherForegroundChildCannotReviveEndedSuccess(t *testing.T) {
 		require.NoError(t, s.Output(scope, protocolReport("state=done")))
 		facts := row.facts
 		facts.Foreground = facts.Root
-		updateProtocolFacts(t, s, facts, Selection{}, true)
+		updateProtocolFacts(t, s, facts, true)
 		scope.Foreground = facts.Foreground
 		scope.Generation++
 		s.Reset(scope)
@@ -173,7 +173,7 @@ func TestAnotherForegroundChildCannotReviveEndedSuccess(t *testing.T) {
 		next := row.facts
 		next.Foreground.Birth = "another-child"
 
-		updateProtocolFacts(t, s, next, Selection{}, true)
+		updateProtocolFacts(t, s, next, true)
 		scope.Foreground = next.Foreground
 		scope.Generation++
 		s.Reset(scope)

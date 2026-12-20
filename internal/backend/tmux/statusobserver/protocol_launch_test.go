@@ -26,23 +26,23 @@ func TestChildLaunchPreservesReportsReceivedBeforeInventory(t *testing.T) {
 			s, row := sourceFixture(t)
 			root := row.facts
 			root.Foreground = root.Root
-			updateProtocolFacts(t, s, root, Selection{}, true)
+			updateProtocolFacts(t, s, root, true)
 			scope := sourceScope(root)
 			s.Reset(scope)
 			require.NoError(t, s.Output(scope, tc.input))
-			old, ok := s.core.Target(row.pane.Ref, service.Protocol)
+			old, ok := s.core.Target(row.pane.Ref)
 			require.True(t, ok)
 
-			updateProtocolFacts(t, s, row.facts, Selection{}, true)
+			updateProtocolFacts(t, s, row.facts, true)
 			scope.Foreground = row.facts.Foreground
 			scope.Generation++
 			s.Reset(scope)
-			updateProtocolFacts(t, s, row.facts, Selection{}, true)
+			updateProtocolFacts(t, s, row.facts, true)
 
 			requireSourceState(t, s, row.pane.Ref, tc.want)
 			require.ErrorIs(t, s.core.Apply(old, s.protocolSequence+1, status.Value{State: status.Idle}), service.ErrStale)
 			require.NoError(t, s.Output(scope, protocolReport("state=blocked")))
-			updateProtocolFacts(t, s, row.facts, Selection{}, true)
+			updateProtocolFacts(t, s, row.facts, true)
 			requireSourceState(t, s, row.pane.Ref, status.Blocked)
 		})
 	}
@@ -52,12 +52,12 @@ func TestChildLaunchPreservesFramingOnContinuousStream(t *testing.T) {
 	s, row := sourceFixture(t)
 	root := row.facts
 	root.Foreground = root.Root
-	updateProtocolFacts(t, s, root, Selection{}, true)
+	updateProtocolFacts(t, s, root, true)
 	scope := sourceScope(root)
 	s.Reset(scope)
 	require.NoError(t, s.Output(scope, []byte("\x1b]7501;state=work")))
 
-	updateProtocolFacts(t, s, row.facts, Selection{}, true)
+	updateProtocolFacts(t, s, row.facts, true)
 	scope.Foreground = row.facts.Foreground
 	scope.Generation++
 	s.Reset(scope)
@@ -70,11 +70,11 @@ func TestChildLaunchCannotPreserveReportsAcrossConnectionLoss(t *testing.T) {
 	s, row := sourceFixture(t)
 	root := row.facts
 	root.Foreground = root.Root
-	updateProtocolFacts(t, s, root, Selection{}, true)
+	updateProtocolFacts(t, s, root, true)
 	scope := sourceScope(root)
 	s.Reset(scope)
 	require.NoError(t, s.Output(scope, protocolReport("state=working")))
-	updateProtocolFacts(t, s, row.facts, Selection{}, true)
+	updateProtocolFacts(t, s, row.facts, true)
 	scope.Foreground = row.facts.Foreground
 	scope.Generation++
 	scope.Connection = "replacement"

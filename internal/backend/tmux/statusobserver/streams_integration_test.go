@@ -37,7 +37,7 @@ func TestNativeInventoryWatchDiscoversSessionsAndJoinsOnPublisherFailure(t *test
 	var stop atomic.Bool
 	go func() {
 		defer close(joined)
-		done <- watch(ctx, sampler, streams, nil, nil, func(inventory observe.Inventory, err error) error {
+		done <- watch(ctx, sampler, streams, nil, func(inventory observe.Inventory, err error) error {
 			if err != nil {
 				return err
 			}

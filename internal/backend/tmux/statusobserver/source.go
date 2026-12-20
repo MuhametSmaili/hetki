@@ -12,23 +12,12 @@ import (
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
 	"github.com/MuhametSmaili/hetki/internal/status"
 	"github.com/MuhametSmaili/hetki/internal/status/protocols"
-	"github.com/MuhametSmaili/hetki/internal/status/screen"
 	"github.com/MuhametSmaili/hetki/internal/status/service"
 )
 
-// Selection is an immutable source choice made by application profile matching.
-// Zero selects protocol reports. A screen choice requires a generation and bounded
-// evaluator; changing its rules or region requires a new profile generation.
-type Selection struct {
-	Profile      service.Profile
-	Region       observe.Region
-	Evaluate     func(string) (screen.Result, error)
-	PollInterval time.Duration
-}
-
 // Source owns the watch, streams and cache for one server incarnation. Reads are
 // cache-only; Close cancels and joins acquisition before closing the cache.
-// Bare output is not evidence; only the selected adapter can update status.
+// Bare output is not evidence; only OSC 7501 reports can update status.
 type Source struct {
 	mu sync.Mutex
 
@@ -44,10 +33,9 @@ type Source struct {
 
 	core    *service.Service
 	streams *Streams
-	screens *Screens
 
-	selectProfile func(observe.Pane) Selection
-	report        func(error)
+	report  func(error)
+	inspect func(observe.Inventory)
 
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -59,16 +47,22 @@ type Source struct {
 	closeErr  error
 }
 
-// NewSource starts one owned watch. A nil selector chooses no screen profiles.
-// Selection and diagnostic callbacks run outside routing locks and must remain
-// bounded; they must not call Close, which joins their own watch. The caller must
-// Close the source even after cancelling its context.
-func NewSource(
+// NewSource starts one owned watch. The diagnostic callback runs outside routing
+// locks and must remain bounded; it must not call Close, which joins its own
+// watch. The caller must Close the source even after cancelling its context.
+func NewSource(ctx context.Context, server observe.Server, sampler *observe.Sampler, report func(error)) (*Source, error) {
+	return newSource(ctx, server, sampler, report, nil)
+}
+
+// newSource is NewSource with an optional inspect callback that sees each
+// acquired inventory before it is applied, outside routing locks. Tests use it
+// to hold reconciliation at a chosen pane state.
+func newSource(
 	ctx context.Context,
 	server observe.Server,
 	sampler *observe.Sampler,
-	selectProfile func(observe.Pane) Selection,
 	report func(error),
+	inspect func(observe.Inventory),
 ) (*Source, error) {
 	if sampler == nil || report == nil {
 		return nil, fmt.Errorf("status source requires sampler and error reporter")
@@ -86,21 +80,15 @@ func NewSource(
 
 	ctx, cancel := context.WithCancel(ctx)
 	s := &Source{
-		server:        server.Identity(),
-		epoch:         hex.EncodeToString(nonce[:]),
-		panes:         make(map[string]sourcePane),
-		core:          core,
-		selectProfile: selectProfile,
-		report:        report,
-		ctx:           ctx,
-		cancel:        cancel,
-		done:          make(chan struct{}),
-	}
-
-	s.screens, err = NewScreens(sampler, core, report)
-	if err != nil {
-		cancel()
-		return nil, errors.Join(err, core.Close())
+		server:  server.Identity(),
+		epoch:   hex.EncodeToString(nonce[:]),
+		panes:   make(map[string]sourcePane),
+		core:    core,
+		report:  report,
+		inspect: inspect,
+		ctx:     ctx,
+		cancel:  cancel,
+		done:    make(chan struct{}),
 	}
 
 	s.streams, err = NewStreams(ctx, server, s)
@@ -116,7 +104,7 @@ func NewSource(
 func (s *Source) run(sampler *observe.Sampler) {
 	defer close(s.done)
 
-	err := watch(s.ctx, sampler, s.streams, s.screens, s.prepare, s.publish)
+	err := watch(s.ctx, sampler, s.streams, s.prepare, s.publish)
 	if s.ctx.Err() != nil {
 		err = unexpectedWatchError(err)
 	}
@@ -221,9 +209,8 @@ func (s *Source) Reset(scope Scope) {
 	}
 }
 
-// Output dispatches attributed bytes to the selected source. Protocol framing
-// and reduction are synchronous. Output in screen-selected panes schedules a
-// checked capture for activity evidence instead.
+// Output dispatches attributed bytes to the pane's protocol observer. Framing
+// and reduction are synchronous.
 func (s *Source) Output(scope Scope, data []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -233,14 +220,9 @@ func (s *Source) Output(scope Scope, data []byte) error {
 		return nil
 	}
 
-	if row.selection.Profile.Source == service.Screen {
-		s.screens.Dirty(scope.Pane)
-		return nil
-	}
-
 	if row.protocol == nil {
 		row.protocol = &protocolBinding{
-			pane: protocols.New(protocols.Options{ProgramStatus: row.pane.EvidenceSource() == service.Protocol}),
+			pane: protocols.New(protocols.Options{ProgramStatus: true}),
 		}
 		s.panes[scope.Pane] = row
 	}

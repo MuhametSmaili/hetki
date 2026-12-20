@@ -9,19 +9,19 @@ import (
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux/internal/format"
 )
 
-const inventoryFormat = "#{session_id}|#{window_id}|#{pane_id}|#{pane_pid}|#{pane_dead}|#{q:pane_tty}|#{q:pane_current_command}|#{pane_width}|#{pane_height}|#{alternate_on}"
+const inventoryFormat = "#{session_id}|#{window_id}|#{pane_id}|#{pane_pid}|#{pane_dead}|#{q:pane_tty}|#{q:pane_current_command}"
 
 func (s *Sampler) queryInventory(ctx context.Context) (Inventory, error) {
-	args := []string{"display-message", "-p", "#{pid}|#{start_time}|#{version}"}
-	args = appendCommand(args, "list-panes", "-a", "-F", inventoryFormat)
-	out, err := s.run(ctx, maxInventoryBytes, args...)
+	out, err := s.run(ctx, maxInventoryBytes,
+		"display-message", "-p", "#{pid}|#{start_time}|#{version}", ";",
+		"list-panes", "-a", "-F", inventoryFormat)
 	if err != nil {
 		return Inventory{}, fmt.Errorf("query tmux inventory: %w", err)
 	}
-	return s.parseInventory(out, nil)
+	return s.parseInventory(out)
 }
 
-func (s *Sampler) parseInventory(out string, ids []string) (Inventory, error) {
+func (s *Sampler) parseInventory(out string) (Inventory, error) {
 	header, rows, ok := strings.Cut(out, "\n")
 	expected := fmt.Sprintf("%d|%d|%s", s.server.PID, s.server.Started, s.server.Version)
 	if !ok || header != expected {
@@ -47,9 +47,6 @@ func (s *Sampler) parseInventory(out string, ids []string) (Inventory, error) {
 		}
 		rows = rest
 	}
-	if err := checkRequestedPanes(i, ids); err != nil {
-		return Inventory{}, err
-	}
 	return i, nil
 }
 
@@ -69,26 +66,11 @@ func addInventoryPane(i *Inventory, seen map[Location]bool, pane Pane, location 
 	return nil
 }
 
-func checkRequestedPanes(i Inventory, ids []string) error {
-	if ids == nil {
-		return nil
-	}
-	if len(i.locations) != len(ids) {
-		return fmt.Errorf("incomplete requested tmux inventory")
-	}
-	for n, id := range ids {
-		if i.locations[n].Pane != id {
-			return fmt.Errorf("unexpected requested tmux pane")
-		}
-	}
-	return nil
-}
-
 func parseInventoryRow(line string) (Pane, Location, error) {
 	if len(line) > 1024 {
 		return Pane{}, Location{}, fmt.Errorf("tmux inventory row exceeds limit")
 	}
-	fields, err := format.Fields(line, 10)
+	fields, err := format.Fields(line, 7)
 	if err != nil {
 		return Pane{}, Location{}, fmt.Errorf("parse tmux inventory: %w", err)
 	}
@@ -109,27 +91,22 @@ func parseInventoryRow(line string) (Pane, Location, error) {
 }
 
 func parsePaneFacts(fields []string) (Pane, error) {
-	pid, pidErr := parseRootPID(fields[3], fields[4] == "1")
-	width, widthErr := strconv.ParseUint(fields[7], 10, 16)
-	height, heightErr := strconv.ParseUint(fields[8], 10, 16)
-	if pidErr != nil || widthErr != nil || heightErr != nil || width == 0 || height == 0 {
-		return Pane{}, fmt.Errorf("invalid tmux pane process or geometry")
+	pid, err := parseRootPID(fields[3], fields[4] == "1")
+	if err != nil {
+		return Pane{}, err
 	}
-	if (fields[4] != "0" && fields[4] != "1") || (fields[9] != "0" && fields[9] != "1") {
-		return Pane{}, fmt.Errorf("invalid tmux pane flags")
+	if fields[4] != "0" && fields[4] != "1" {
+		return Pane{}, fmt.Errorf("invalid tmux pane dead flag")
 	}
 	if len(fields[5]) > 256 || len(fields[6]) > 256 {
 		return Pane{}, fmt.Errorf("tmux pane metadata exceeds limit")
 	}
 	return Pane{
-		ID:        fields[2],
-		RootPID:   pid,
-		Dead:      fields[4] == "1",
-		TTY:       fields[5],
-		Command:   fields[6],
-		Columns:   int(width),
-		Rows:      int(height),
-		Alternate: fields[9] == "1",
+		ID:      fields[2],
+		RootPID: pid,
+		Dead:    fields[4] == "1",
+		TTY:     fields[5],
+		Command: fields[6],
 	}, nil
 }
 
@@ -142,13 +119,6 @@ func parseRootPID(value string, dead bool) (int, error) {
 		return 0, fmt.Errorf("invalid pane root PID")
 	}
 	return int(pid), nil
-}
-
-func appendCommand(args []string, command ...string) []string {
-	if len(args) != 0 {
-		args = append(args, ";")
-	}
-	return append(args, command...)
 }
 
 func (s *Sampler) run(ctx context.Context, limit int, args ...string) (string, error) {

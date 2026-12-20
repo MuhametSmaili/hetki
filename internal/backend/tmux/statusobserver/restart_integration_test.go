@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -56,28 +55,6 @@ func restartDaemonFixture(t *testing.T, server observe.Server, closeSource func(
 		return err == nil
 	}, 3*time.Second, 10*time.Millisecond)
 	return client, done
-}
-
-func TestNativeRestartReportsStartupFailureAfterStop(t *testing.T) {
-	executable := buildDaemonExecutable(t)
-	_, server, _, _, _ := nativeStreamsFixture(t)
-	t.Setenv("TMUX", fmt.Sprintf("%s,%d,0", server.Socket, server.PID))
-	profileDir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "hetki", "status.d")
-	require.NoError(t, os.MkdirAll(profileDir, 0700))
-	client, done := restartDaemonFixture(t, server, func() error {
-		return os.WriteFile(filepath.Join(profileDir, "changed.yaml"), []byte("version: invalid\n"), 0600)
-	})
-
-	output, err := runServiceCommand(t, executable, "restart")
-
-	require.Error(t, err, "%s", output)
-	require.Contains(t, string(output), "start status service after stop")
-	require.Contains(t, string(output), "changed.yaml")
-	require.NotContains(t, string(output), "Status service is running.")
-	await(t, done)
-	_, err = client.Ping(t.Context())
-	require.ErrorIs(t, err, os.ErrNotExist)
-	require.NoError(t, server.Validate(t.Context()))
 }
 
 func TestNativeRestartCancellationDuringCleanupPreventsStartup(t *testing.T) {

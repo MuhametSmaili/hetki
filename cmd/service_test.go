@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/MuhametSmaili/hetki/internal/backend/tmux/observe"
@@ -31,6 +34,7 @@ func TestServiceStatusOutput(t *testing.T) {
 			"Status service: running another hetki build\nTmux socket: /tmp/tmux.sock\nDaemon PID: 123\nInstance: fixture\nProtocol: 2\nLog: /tmp/status.log\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			var output bytes.Buffer
 			calls := 0
 			command := newServiceCommand(func(ctx context.Context) (statusobserver.ServiceStatus, error) {
@@ -298,6 +302,7 @@ func TestServiceCommandsPreserveOutputFailure(t *testing.T) {
 }
 
 func TestServiceStatusSanitizesPaths(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	command := newServiceCommand(func(context.Context) (statusobserver.ServiceStatus, error) {
 		return statusobserver.ServiceStatus{
 			Server: observe.Server{Socket: "/tmp/tmux\x1b[31m\n.sock"},
@@ -312,4 +317,31 @@ func TestServiceStatusSanitizesPaths(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, "Status service: not listening\nTmux socket: /tmp/tmux\\n.sock\nLog: /tmp/status\\t.log\n", output.String())
+}
+
+func TestServiceStatusNoticesRetiredProfiles(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		createDir bool
+		want      string
+	}{
+		{"no status.d directory", false, ""},
+		{"leftover status.d directory", true, "Note: Hetki no longer reads screen profiles, so {dir} is unused.\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "hetki", "status.d")
+			if tc.createDir {
+				require.NoError(t, os.MkdirAll(dir, 0o700))
+			}
+			var output bytes.Buffer
+
+			err := writeRetiredProfilesNotice(&output, func() (string, error) {
+				return filepath.Join(root, "hetki", "config.yaml"), nil
+			})
+
+			require.NoError(t, err)
+			require.Equal(t, strings.ReplaceAll(tc.want, "{dir}", dir), output.String())
+		})
+	}
 }

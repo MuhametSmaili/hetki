@@ -10,13 +10,6 @@ import (
 
 const maxIdentityBytes = 256
 
-type Source string
-
-const (
-	Protocol Source = "protocol"
-	Screen   Source = "screen"
-)
-
 // Scope fields are incarnation tokens, not PIDs or reusable command names.
 // Command is optional and identifies a command incarnation when available.
 type Scope struct {
@@ -26,24 +19,9 @@ type Scope struct {
 	Command    string
 }
 
-// Profile selects an evidence source; its zero value selects protocol reports.
-// Generation changes when matching or evaluation configuration changes, even if
-// the profile name stays the same.
-type Profile struct {
-	Source     Source
-	Generation string
-}
-
-type Geometry struct {
-	Columns int
-	Rows    int
-}
-
 type Pane struct {
-	Ref      status.PaneRef
-	Scope    Scope
-	Profile  Profile
-	Geometry Geometry
+	Ref   status.PaneRef
+	Scope Scope
 }
 
 // Inventory is complete for this server. Revision is assigned before acquisition
@@ -102,12 +80,12 @@ func (s *Service) reconcile(previous record, pane Pane, continuous bool) record 
 	row.generation = s.generation
 	row.sequence = 0
 	row.value = status.Value{}
-	sameClaim := previous.pane.Ref == pane.Ref && previous.pane.Profile == pane.Profile
-	if pane.Profile.Source != "" || sameClaim && previous.value.State != status.Unreported {
+	samePane := previous.pane.Ref == pane.Ref
+	if samePane && previous.value.State != status.Unreported {
 		row.value.State = status.Unknown
 	}
 	// A new scope cannot revive a withdrawn or ended reporter without a report.
-	if sameClaim && (previous.value.OutcomeEnded || previous.value.State == status.Withdrawn) {
+	if samePane && (previous.value.OutcomeEnded || previous.value.State == status.Withdrawn) {
 		row.value.State = status.Withdrawn
 	}
 
@@ -115,11 +93,7 @@ func (s *Service) reconcile(previous record, pane Pane, continuous bool) record 
 }
 
 func sameEvidenceScope(previous, next Pane) bool {
-	if previous.Ref != next.Ref || previous.Scope != next.Scope || previous.Profile != next.Profile {
-		return false
-	}
-
-	return next.EvidenceSource() != Screen || previous.Geometry == next.Geometry
+	return previous.Ref == next.Ref && previous.Scope == next.Scope
 }
 
 // UpdateScope replaces one pane's validated stream scope without extending the
@@ -150,8 +124,8 @@ func (s *Service) UpdateScope(revision uint64, ref status.PaneRef, scope Scope) 
 	return nil
 }
 
-// Invalidate revokes outstanding targets immediately without retiring panes or
-// releasing a source claim. A newer inventory and fresh evidence are required.
+// Invalidate revokes outstanding targets immediately without retiring panes.
+// A newer inventory and fresh evidence are required.
 func (s *Service) Invalidate(revision uint64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -184,21 +158,8 @@ func (s *Service) Invalidate(revision uint64) error {
 	return nil
 }
 
-// EvidenceSource resolves the profile's source, defaulting to protocol reports.
-func (p Pane) EvidenceSource() Source {
-	if p.Profile.Source == "" {
-		return Protocol
-	}
-
-	return p.Profile.Source
-}
-
 func (p Pane) available() bool {
-	if p.Scope.Root == "" || p.Scope.Foreground == "" || p.Scope.Connection == "" {
-		return false
-	}
-
-	return p.EvidenceSource() != Screen || p.Geometry.Columns > 0 && p.Geometry.Rows > 0
+	return p.Scope.Root != "" && p.Scope.Foreground != "" && p.Scope.Connection != ""
 }
 
 // Small identity substrings must not retain a whole inventory response buffer.
@@ -210,8 +171,6 @@ func clonePane(pane Pane) Pane {
 	pane.Scope.Foreground = strings.Clone(pane.Scope.Foreground)
 	pane.Scope.Connection = strings.Clone(pane.Scope.Connection)
 	pane.Scope.Command = strings.Clone(pane.Scope.Command)
-	pane.Profile.Generation = strings.Clone(pane.Profile.Generation)
-	pane.Profile.Source = Source(strings.Clone(string(pane.Profile.Source)))
 	return pane
 }
 
@@ -243,29 +202,11 @@ func validatePane(server string, pane Pane) error {
 	identities := []string{
 		pane.Ref.ID, pane.Ref.Generation,
 		pane.Scope.Root, pane.Scope.Foreground, pane.Scope.Connection, pane.Scope.Command,
-		pane.Profile.Generation,
 	}
 	for _, identity := range identities {
 		if len(identity) > maxIdentityBytes {
 			return fmt.Errorf("status identity exceeds %d bytes", maxIdentityBytes)
 		}
-	}
-
-	if pane.Geometry.Columns < 0 || pane.Geometry.Rows < 0 {
-		return fmt.Errorf("negative status pane geometry")
-	}
-
-	switch pane.Profile.Source {
-	case "":
-		if pane.Profile.Generation != "" {
-			return fmt.Errorf("status profile generation requires a source")
-		}
-	case Protocol, Screen:
-		if pane.Profile.Generation == "" {
-			return fmt.Errorf("status profile requires a generation")
-		}
-	default:
-		return fmt.Errorf("unsupported status profile source")
 	}
 
 	return nil
