@@ -108,7 +108,7 @@ func TestStatusAvailabilityKeepsPickerUsable(t *testing.T) {
 		notice string
 	}{
 		{"absent", &switchDriver{}, ""},
-		{"opening fails", &openingStatusDriver{err: errors.New("invalid profile fixture.yaml")}, "status unavailable: invalid profile fixture.yaml"},
+		{"opening fails", &openingStatusDriver{err: errors.New("socket refused")}, "status unavailable: socket refused"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service := Service{Options: ui.DefaultOptions(), Driver: tc.driver, RunUI: func(_ context.Context, snapshot list.Snapshot, options ui.Options, runtime ui.Runtime) (ui.Result, error) {

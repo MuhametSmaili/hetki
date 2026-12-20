@@ -24,7 +24,6 @@ const (
 	maxSessionBytes = 255
 	maxRank         = 10_000
 	maxRecords      = 10_000
-	maxJSONDepth    = 64
 	lockRetry       = 10 * time.Millisecond
 )
 
@@ -33,9 +32,11 @@ type diskState struct {
 	Records []Record `json:"records"`
 }
 
-type rawState struct {
-	Version json.RawMessage `json:"version"`
-	Records json.RawMessage `json:"records"`
+// inputState uses pointers so that a missing or null field is an error, not a
+// zero version or an empty history.
+type inputState struct {
+	Version *int           `json:"version"`
+	Records *[]inputRecord `json:"records"`
 }
 
 type inputRecord struct {
@@ -222,12 +223,6 @@ func (s *Store) load(ctx context.Context) ([]Record, bool, error) {
 		return nil, true, err
 	}
 
-	if err := validateJSONDocument(data); err != nil {
-		return nil, true, fmt.Errorf("decode frecency state: %w", err)
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, true, err
-	}
 	records, err := decodeStateRecords(data)
 	if err != nil {
 		return nil, true, err
@@ -273,32 +268,22 @@ func readStateFile(ctx context.Context, file *os.File) ([]byte, error) {
 }
 
 func decodeStateRecords(data []byte) ([]Record, error) {
-	var raw rawState
-	if err := decodeJSON(data, &raw); err != nil {
+	var state inputState
+	if err := decodeJSON(data, &state); err != nil {
 		return nil, fmt.Errorf("decode frecency state: %w", err)
 	}
-	if len(raw.Version) == 0 {
+	if state.Version == nil {
 		return nil, errors.New("decode frecency state: missing version")
 	}
-	var version int
-	if err := decodeJSON(raw.Version, &version); err != nil {
-		return nil, fmt.Errorf("decode frecency version: %w", err)
+	if *state.Version != Version {
+		return nil, fmt.Errorf("unsupported frecency version %d", *state.Version)
 	}
-	if version != Version {
-		return nil, fmt.Errorf("unsupported frecency version %d", version)
-	}
-	if len(raw.Records) == 0 {
+	if state.Records == nil {
 		return nil, errors.New("decode frecency state: missing records")
 	}
-	if bytes.Equal(bytes.TrimSpace(raw.Records), []byte("null")) {
-		return nil, errors.New("decode frecency state: records must be an array")
-	}
-	var input []inputRecord
-	if err := decodeJSON(raw.Records, &input); err != nil {
-		return nil, fmt.Errorf("decode frecency records: %w", err)
-	}
-	records := make([]Record, len(input))
-	for i, record := range input {
+
+	records := make([]Record, len(*state.Records))
+	for i, record := range *state.Records {
 		if record.LastUsed == nil {
 			return nil, fmt.Errorf("decode frecency records: records[%d] is missing last_used", i)
 		}
@@ -322,160 +307,6 @@ func decodeJSON(data []byte, dst any) error {
 		return err
 	}
 	return nil
-}
-
-func validateJSONDocument(data []byte) error {
-	if err := validateSurrogateEscapes(data); err != nil {
-		return err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	if err := validateJSONValue(decoder, 1); err != nil {
-		return err
-	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return errors.New("multiple JSON values")
-		}
-		return err
-	}
-	return nil
-}
-
-func validateJSONValue(decoder *json.Decoder, depth int) error {
-	if depth > maxJSONDepth {
-		return fmt.Errorf("JSON exceeds maximum depth %d", maxJSONDepth)
-	}
-	token, err := decoder.Token()
-	if err != nil {
-		return err
-	}
-	delim, ok := token.(json.Delim)
-	if !ok {
-		return nil
-	}
-	switch delim {
-	case '{':
-		return validateJSONObject(decoder, depth)
-	case '[':
-		return validateJSONArray(decoder, depth)
-	default:
-		return errors.New("unexpected JSON delimiter")
-	}
-}
-
-func validateJSONObject(decoder *json.Decoder, depth int) error {
-	seen := make(map[string]struct{})
-	for decoder.More() {
-		keyToken, err := decoder.Token()
-		if err != nil {
-			return err
-		}
-		key, ok := keyToken.(string)
-		if !ok {
-			return errors.New("JSON object key is not a string")
-		}
-		if _, exists := seen[key]; exists {
-			return fmt.Errorf("duplicate JSON field %q", key)
-		}
-		seen[key] = struct{}{}
-		if err := validateJSONValue(decoder, depth+1); err != nil {
-			return err
-		}
-	}
-	_, err := decoder.Token()
-	return err
-}
-
-func validateJSONArray(decoder *json.Decoder, depth int) error {
-	for decoder.More() {
-		if err := validateJSONValue(decoder, depth+1); err != nil {
-			return err
-		}
-	}
-	_, err := decoder.Token()
-	return err
-}
-
-func validateSurrogateEscapes(data []byte) error {
-	for i := 0; i < len(data); i++ {
-		if data[i] != '"' {
-			continue
-		}
-		end, err := validateJSONStringEscapes(data, i+1)
-		if err != nil {
-			return err
-		}
-		i = end
-	}
-	return nil
-}
-
-// validateJSONStringEscapes starts after the opening quote and returns the
-// closing quote's index, or len(data). The JSON decoder checks string termination.
-func validateJSONStringEscapes(data []byte, start int) (int, error) {
-	i := start
-	for ; i < len(data) && data[i] != '"'; i++ {
-		if data[i] != '\\' {
-			continue
-		}
-		i++
-		if i >= len(data) {
-			return i, errors.New("unterminated JSON escape")
-		}
-		if data[i] != 'u' {
-			continue
-		}
-		end, err := validateUnicodeEscape(data, i)
-		if err != nil {
-			return i, err
-		}
-		i = end
-	}
-	return i, nil
-}
-
-// validateUnicodeEscape starts at 'u' and returns the last consumed byte's index.
-func validateUnicodeEscape(data []byte, i int) (int, error) {
-	first, ok := hexQuad(data, i+1)
-	if !ok {
-		return i, errors.New("invalid JSON Unicode escape")
-	}
-	i += 4
-	if first >= 0xD800 && first <= 0xDBFF {
-		if i+6 >= len(data) || data[i+1] != '\\' || data[i+2] != 'u' {
-			return i, errors.New("unpaired high surrogate in JSON string")
-		}
-		second, ok := hexQuad(data, i+3)
-		if !ok || second < 0xDC00 || second > 0xDFFF {
-			return i, errors.New("unpaired high surrogate in JSON string")
-		}
-		i += 6
-	} else if first >= 0xDC00 && first <= 0xDFFF {
-		return i, errors.New("unpaired low surrogate in JSON string")
-	}
-	return i, nil
-}
-
-func hexQuad(data []byte, start int) (uint16, bool) {
-	if start+4 > len(data) {
-		return 0, false
-	}
-	var value uint16
-	for _, char := range data[start : start+4] {
-		value <<= 4
-		switch {
-		case char >= '0' && char <= '9':
-			value += uint16(char - '0')
-		case char >= 'a' && char <= 'f':
-			value += uint16(char-'a') + 10
-		case char >= 'A' && char <= 'F':
-			value += uint16(char-'A') + 10
-		default:
-			return 0, false
-		}
-	}
-	return value, true
 }
 
 func validateRecords(records []Record) error {

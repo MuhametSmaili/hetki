@@ -129,11 +129,6 @@ func TestStoreLoadStrictValidationAndBounds(t *testing.T) {
 		{name: "unknown field", data: `{"version":2,"records":[],"extra":true}`},
 		{name: "record unknown field", data: `{"version":2,"records":[{"path":"/repo","session":"work","rank":1,"last_used":1,"extra":true}]}`},
 		{name: "missing last used", data: `{"version":2,"records":[{"path":"/repo","session":"work","rank":1}]}`},
-		{name: "excessive JSON depth", data: `{"version":2,"records":[],"extra":` + strings.Repeat("[", maxJSONDepth+1) + `0` + strings.Repeat("]", maxJSONDepth+1) + `}`},
-		{name: "duplicate object field", data: `{"version":99,"version":2,"records":[]}`},
-		{name: "unpaired surrogate", data: `{"version":2,"records":[{"path":"\ud800","session":"work","rank":1,"last_used":1}]}`},
-		{name: "unpaired low surrogate", data: `{"version":2,"records":[{"path":"\udc00","session":"work","rank":1,"last_used":1}]}`},
-		{name: "high surrogate followed by non-surrogate", data: `{"version":2,"records":[{"path":"\ud800\u0041","session":"work","rank":1,"last_used":1}]}`},
 		{name: "invalid Unicode digits", data: `{"version":2,"records":[{"path":"\uGGGG","session":"work","rank":1,"last_used":1}]}`},
 		{name: "trailing document", data: `{"version":2,"records":[]} {}`},
 		{name: "duplicate exact key", data: `{"version":2,"records":[` + validRecord + `,` + validRecord + `]}`},
@@ -174,30 +169,6 @@ func TestStoreLoadStrictValidationAndBounds(t *testing.T) {
 			t.Fatal("Load() accepted oversized JSON")
 		}
 	})
-}
-
-func TestStoreLoadUnicodeEscapes(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		path string
-		want string
-	}{
-		{name: "BMP escape", path: `\u0041`, want: "A"},
-		{name: "surrogate pair with trailing text", path: `\uD83D\uDE00/repo`, want: "😀/repo"},
-		{name: "escaped backslash is literal", path: `\\ud800`, want: `\ud800`},
-		{name: "escaped quote before Unicode", path: `\"\u0041`, want: `"A`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "frecency.json")
-			data := `{"version":2,"records":[{"path":"` + tc.path + `","session":"work","rank":1,"last_used":1}]}`
-			require.NoError(t, os.WriteFile(path, []byte(data), 0600))
-
-			records, err := NewStore(path).LoadContext(t.Context())
-
-			require.NoError(t, err)
-			require.Equal(t, []Record{{Path: tc.want, Session: "work", Rank: 1, LastUsed: 1}}, records)
-		})
-	}
 }
 
 func TestStoreCorruptAndUnknownRecovery(t *testing.T) {
