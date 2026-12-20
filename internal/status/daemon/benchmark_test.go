@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/MuhametSmaili/hetki/internal/status"
 	"github.com/stretchr/testify/require"
@@ -15,10 +14,9 @@ func BenchmarkSnapshotTransport(b *testing.B) {
 		b.Run(fmt.Sprintf("panes=%d", count), func(b *testing.B) {
 			c := fixtureClient(b, "benchmark")
 			values := make(map[status.PaneRef]status.Value, count)
-			deadline := time.Now().Add(time.Hour)
 			for i := range count {
 				pane := status.PaneRef{Server: c.server, ID: fmt.Sprintf("%%%d", i), Generation: "birth"}
-				values[pane] = status.Value{State: status.Working, ValidUntil: deadline}
+				values[pane] = status.Value{State: status.Working}
 			}
 
 			snapshot, err := status.NewSnapshot(values)

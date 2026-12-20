@@ -220,7 +220,6 @@ func TestSnapshotTransportRejectsForeignServer(t *testing.T) {
 func TestOutcomeSurvivesSocketTransport(t *testing.T) {
 	c := fixtureClient(t, "outcomes")
 	observed := time.Now().Add(-3 * time.Second)
-	deadline := observed.Add(time.Minute)
 	values := make(map[status.PaneRef]status.Value)
 	for _, tc := range []struct {
 		name    string
@@ -235,7 +234,7 @@ func TestOutcomeSurvivesSocketTransport(t *testing.T) {
 		pane := status.PaneRef{Server: c.server, ID: tc.name, Generation: "birth"}
 		values[pane] = status.Value{
 			State: status.Unknown, Outcome: tc.outcome, OutcomeSince: observed,
-			OutcomeEnded: tc.ended, ValidUntil: deadline,
+			OutcomeEnded: tc.ended,
 		}
 	}
 	snapshot, err := status.NewSnapshot(values)
@@ -248,7 +247,7 @@ func TestOutcomeSurvivesSocketTransport(t *testing.T) {
 	for pane, value := range values {
 		require.Equal(t, value.Outcome, got.Lookup(pane).OutcomeAt(observed.Add(time.Second)))
 		require.Equal(t, status.Unknown, got.At(pane, observed.Add(time.Second)))
-		require.True(t, deadline.Equal(got.Lookup(pane).ValidUntil))
+		require.True(t, got.Lookup(pane).ValidUntil.After(observed), "the lease bounds the outcome")
 		require.True(t, observed.Equal(got.Lookup(pane).OutcomeSince))
 		require.Equal(t, value.OutcomeEnded, got.Lookup(pane).OutcomeEnded)
 	}

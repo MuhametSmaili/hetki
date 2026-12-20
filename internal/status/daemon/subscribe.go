@@ -93,7 +93,7 @@ func (s *Subscription) Close() error {
 
 // subscribe writes the current view, then the latest view after each change.
 // Changes that occur during a write go into the next frame. If only the lease
-// or deadlines moved, it writes a renewal frame.
+// moved, it writes a renewal frame.
 func (d *daemon) subscribe(ctx context.Context, conn *net.UnixConn) {
 	select {
 	case d.subscribers <- struct{}{}:
@@ -193,7 +193,7 @@ func (f *frameEncoder) encode(ctx context.Context, d *daemon, row *reply) error 
 	switch {
 	case err != nil:
 	case f.hasSent && sameEvidence(f.sent, view):
-		encodeRenewal(row, f.sent, view)
+		encodeRenewal(row, view)
 	default:
 		err = d.encodeView(row, view)
 	}

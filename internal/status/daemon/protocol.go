@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	protocolVersion  = 4
+	protocolVersion  = 5
 	maxRequestBytes  = 4096
 	maxReplyBytes    = 1 << 20
 	maxIdentityBytes = 256
@@ -51,8 +51,8 @@ type reply struct {
 	Locations  []Location `json:"locations,omitempty"`
 	Error      string     `json:"error,omitempty"`
 
-	// A renewal frame changes only the lease and the deadlines in Entries.
-	// The client keeps the rest of its last full view.
+	// A renewal frame changes only the lease and carries no entries. The client
+	// keeps the rest of its last full view.
 	Lease   time.Time `json:"lease,omitzero"`
 	Renewal bool      `json:"renewal,omitempty"`
 }
@@ -64,7 +64,6 @@ type entry struct {
 	Outcome      status.Outcome `json:"outcome,omitempty"`
 	OutcomeSince time.Time      `json:"outcome_since,omitzero"`
 	OutcomeEnded bool           `json:"outcome_ended,omitempty"`
-	ValidUntil   time.Time      `json:"valid_until"`
 }
 
 var errNoReply = errors.New("status daemon closed the connection without replying")
@@ -189,7 +188,6 @@ func snapshotEntries(server string, snapshot status.Snapshot) ([]entry, error) {
 			Outcome:      value.Outcome,
 			OutcomeSince: value.OutcomeSince,
 			OutcomeEnded: value.OutcomeEnded,
-			ValidUntil:   value.ValidUntil,
 		})
 	}
 
@@ -214,7 +212,7 @@ func (r reply) snapshot() (status.Snapshot, error) {
 
 		values[pane] = status.Value{
 			State: e.State, Outcome: e.Outcome, OutcomeSince: e.OutcomeSince,
-			OutcomeEnded: e.OutcomeEnded, ValidUntil: e.ValidUntil,
+			OutcomeEnded: e.OutcomeEnded,
 		}
 	}
 

@@ -174,7 +174,7 @@ func blockedPickerView(t *testing.T, identity string) daemon.View {
 	t.Helper()
 	ref := status.PaneRef{Server: identity, ID: "%0", Generation: "fixture"}
 	values, err := status.NewSnapshot(map[status.PaneRef]status.Value{
-		ref: {State: status.Blocked, ValidUntil: time.Now().Add(time.Minute)},
+		ref: {State: status.Blocked},
 	})
 	require.NoError(t, err)
 	return daemon.View{

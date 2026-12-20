@@ -12,17 +12,18 @@ func TestViewRoundTripPreservesLinkedOccurrences(t *testing.T) {
 	client := fixtureClient(t, "view")
 	ref := status.PaneRef{Server: client.server, ID: "%1", Generation: "birth"}
 	values, err := status.NewSnapshot(map[status.PaneRef]status.Value{
-		ref: {State: status.Working, ValidUntil: time.Now().UTC().Add(time.Minute)},
+		ref: {State: status.Working},
 	})
 	require.NoError(t, err)
 	locations := []Location{{Session: "$1", Window: "@1", Pane: "%1"}, {Session: "$2", Window: "@1", Pane: "%1"}}
-	source := newChangingSource(View{Values: values, Locations: locations, Lease: time.Now().Add(time.Hour)}, nil)
+	lease := time.Now().UTC().Add(time.Hour)
+	source := newChangingSource(View{Values: values, Locations: locations, Lease: lease}, nil)
 	startFixture(t, client, liveBinding(client.server), source.factory())
 
 	view, err := subscribe(t, client).Next()
 
 	require.NoError(t, err)
-	require.Equal(t, values.Lookup(ref), view.Values.Lookup(ref))
+	require.Equal(t, values.Lookup(ref).Leased(lease), view.Values.Lookup(ref))
 	require.Equal(t, locations, view.Locations)
 }
 
@@ -50,4 +51,16 @@ func TestViewRejectsAmbiguousOrUnboundLocations(t *testing.T) {
 
 	require.ErrorIs(t, (View{Values: ambiguous}).validate("server"), ErrIdentity)
 	require.ErrorIs(t, (View{Values: values}).validate("other-server"), ErrIdentity)
+}
+
+func TestViewRejectsValuesWithTheirOwnDeadline(t *testing.T) {
+	ref := status.PaneRef{Server: "server", ID: "%1", Generation: "birth"}
+	values, err := status.NewSnapshot(map[status.PaneRef]status.Value{
+		ref: {State: status.Working, ValidUntil: time.Now().Add(time.Minute)},
+	})
+	require.NoError(t, err)
+
+	err = (View{Values: values}).validate("server")
+
+	require.ErrorContains(t, err, "own deadline")
 }

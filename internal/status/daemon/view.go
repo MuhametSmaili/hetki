@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"time"
 
@@ -21,7 +20,8 @@ type Location struct {
 
 // View couples cached evidence and topology from the same inventory generation.
 // Locations are caller-owned and include only panes present in Values.
-// Values from a Source do not include the Lease. Values from a Subscription do.
+// Values from a Source carry no deadline; Lease bounds them all. Values from a
+// Subscription have the Lease applied.
 type View struct {
 	Values    status.Snapshot
 	Locations []Location
@@ -33,9 +33,12 @@ func (v View) validate(server string) error {
 		return fmt.Errorf("too many status locations")
 	}
 	panes := make(map[string]bool, v.Values.Len())
-	for ref := range v.Values.All() {
+	for ref, value := range v.Values.All() {
 		if ref.Server != server || panes[ref.ID] {
 			return ErrIdentity
+		}
+		if !value.ValidUntil.IsZero() {
+			return fmt.Errorf("status value carries its own deadline")
 		}
 		panes[ref.ID] = true
 	}
@@ -71,18 +74,13 @@ func (d *daemon) encodeView(row *reply, view View) error {
 	return nil
 }
 
-// encodeRenewal writes only the lease and the deadlines that moved. Use it only
-// when sameEvidence(sent, view) is true.
-func encodeRenewal(row *reply, sent, view View) {
+// encodeRenewal writes only the lease. Use it only when sameEvidence(sent, view)
+// is true.
+func encodeRenewal(row *reply, view View) {
 	row.Renewal, row.Lease = true, view.Lease
-	for pane, value := range view.Values.All() {
-		if !value.ValidUntil.Equal(sent.Values.Lookup(pane).ValidUntil) {
-			row.Entries = append(row.Entries, entry{ID: pane.ID, Generation: pane.Generation, ValidUntil: value.ValidUntil})
-		}
-	}
 }
 
-// sameEvidence reports whether two views differ at most in deadlines and lease.
+// sameEvidence reports whether two views differ at most in their lease.
 func sameEvidence(a, b View) bool {
 	if a.Values.Len() != b.Values.Len() || !slices.Equal(a.Locations, b.Locations) {
 		return false
@@ -99,22 +97,8 @@ func sameEvidence(a, b View) bool {
 
 // renew applies a renewal frame to the last full view.
 func (c *Client) renew(last View, row reply) (View, error) {
-	values := make(map[status.PaneRef]status.Value, last.Values.Len())
-	maps.Insert(values, last.Values.All())
-
-	for _, e := range row.Entries {
-		pane := status.PaneRef{Server: c.server, ID: e.ID, Generation: e.Generation}
-		value, found := values[pane]
-		if !found {
-			return View{}, fmt.Errorf("status renewal names an unknown pane")
-		}
-		value.ValidUntil = e.ValidUntil
-		values[pane] = value
+	if len(row.Entries) != 0 || len(row.Locations) != 0 {
+		return View{}, fmt.Errorf("%w: renewal with view data", ErrProtocol)
 	}
-
-	snapshot, err := status.NewSnapshot(values)
-	if err != nil {
-		return View{}, err
-	}
-	return View{Values: snapshot, Locations: last.Locations, Lease: row.Lease}, nil
+	return View{Values: last.Values, Locations: last.Locations, Lease: row.Lease}, nil
 }

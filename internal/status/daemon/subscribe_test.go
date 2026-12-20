@@ -75,7 +75,7 @@ func testView(t *testing.T, server string, state status.State) View {
 	t.Helper()
 	pane := status.PaneRef{Server: server, ID: "%1", Generation: "birth"}
 	values, err := status.NewSnapshot(map[status.PaneRef]status.Value{
-		pane: {State: state, ValidUntil: time.Now().UTC().Add(time.Minute)},
+		pane: {State: state},
 	})
 	require.NoError(t, err)
 	return View{Values: values, Locations: []Location{{Session: "$1", Window: "@1", Pane: "%1"}}, Lease: time.Now().Add(time.Hour)}
@@ -181,7 +181,7 @@ func rawSubscribe(t *testing.T, c *Client) net.Conn {
 	return conn
 }
 
-func TestLeaseRenewalSendsOnlyMovedDeadlines(t *testing.T) {
+func TestLeaseRenewalSendsOnlyTheLease(t *testing.T) {
 	c := fixtureClient(t, "renewal")
 	view := testView(t, c.server, status.Working)
 	source := newChangingSource(view, nil)
@@ -198,31 +198,9 @@ func TestLeaseRenewalSendsOnlyMovedDeadlines(t *testing.T) {
 	require.False(t, full.Renewal)
 	require.Len(t, full.Entries, 1)
 	require.True(t, renewal.Renewal)
-	require.Empty(t, renewal.Entries, "no evidence deadline moved")
+	require.Empty(t, renewal.Entries)
 	require.Empty(t, renewal.Locations)
 	require.True(t, renewed.Lease.Equal(renewal.Lease))
-}
-
-func TestRenewalCarriesMovedEvidenceDeadlines(t *testing.T) {
-	c := fixtureClient(t, "renewal-deadline")
-	view := testView(t, c.server, status.Working)
-	source := newChangingSource(view, nil)
-	startFixture(t, c, liveBinding(c.server), source.factory())
-	conn := rawSubscribe(t, c)
-	var full, renewal reply
-	require.NoError(t, readFrame(conn, maxReplyBytes, &full))
-	pane := status.PaneRef{Server: c.server, ID: "%1", Generation: "birth"}
-	extended := view.Values.Lookup(pane)
-	extended.ValidUntil = extended.ValidUntil.Add(time.Minute)
-	values, err := status.NewSnapshot(map[status.PaneRef]status.Value{pane: extended})
-	require.NoError(t, err)
-
-	source.set(View{Values: values, Locations: view.Locations, Lease: view.Lease})
-	require.NoError(t, readFrame(conn, maxReplyBytes, &renewal))
-
-	require.True(t, renewal.Renewal)
-	require.Len(t, renewal.Entries, 1)
-	require.True(t, extended.ValidUntil.Equal(renewal.Entries[0].ValidUntil))
 }
 
 func TestOutcomeLifetimeChangeSendsFullFrameThenRenews(t *testing.T) {
@@ -263,7 +241,6 @@ func TestOutcomeLifetimeChangeSendsFullFrameThenRenews(t *testing.T) {
 func TestSubscriptionAppliesRenewalsToTheLastView(t *testing.T) {
 	c := fixtureClient(t, "renewal-client")
 	view := testView(t, c.server, status.Working)
-	view.Lease = time.Now().Add(10 * time.Second) // Earlier than the evidence deadline.
 	source := newChangingSource(view, nil)
 	startFixture(t, c, liveBinding(c.server), source.factory())
 	subscription := subscribe(t, c)
@@ -278,7 +255,7 @@ func TestSubscriptionAppliesRenewalsToTheLastView(t *testing.T) {
 
 	require.NoError(t, err)
 	require.True(t, view.Lease.Equal(first.Values.Lookup(pane).ValidUntil), "the lease limits activity")
-	require.True(t, view.Values.Lookup(pane).ValidUntil.Equal(second.Values.Lookup(pane).ValidUntil), "the evidence deadline limits it now")
+	require.True(t, renewed.Lease.Equal(second.Values.Lookup(pane).ValidUntil), "a renewal extends it")
 	require.Equal(t, view.Locations, second.Locations)
 }
 
@@ -313,7 +290,7 @@ func TestSubscriptionViewsOwnTheirLocations(t *testing.T) {
 func TestSubscriptionRejectsInvalidRenewals(t *testing.T) {
 	cases := map[string][]reply{
 		"renewal before a full view": {{Renewal: true}},
-		"renewal for an unknown pane": {
+		"renewal with entries": {
 			{},
 			{Renewal: true, Entries: []entry{{ID: "%9", Generation: "birth"}}},
 		},

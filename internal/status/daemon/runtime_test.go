@@ -186,10 +186,9 @@ func buildBinding(server, build string) Binding {
 
 func TestSnapshotRoundTripPreservesIdentityFreshnessAndAbsence(t *testing.T) {
 	c := fixtureClient(t, "server-birth")
-	deadline := time.Now().UTC().Add(time.Minute)
 	values := map[status.PaneRef]status.Value{}
 	for _, state := range []status.State{status.Working, status.Idle, status.Blocked, status.Unknown, status.Withdrawn} {
-		values[status.PaneRef{Server: c.server, ID: string(state), Generation: "birth"}] = status.Value{State: state, ValidUntil: deadline}
+		values[status.PaneRef{Server: c.server, ID: string(state), Generation: "birth"}] = status.Value{State: state}
 	}
 	snapshot, err := status.NewSnapshot(values)
 	require.NoError(t, err)
@@ -199,10 +198,13 @@ func TestSnapshotRoundTripPreservesIdentityFreshnessAndAbsence(t *testing.T) {
 
 	require.NoError(t, err)
 	for pane, value := range values {
-		require.Equal(t, value, got.Lookup(pane))
+		received := got.Lookup(pane)
+		require.Equal(t, value.State, received.State)
+		require.Equal(t, value.Leased(received.ValidUntil), received, "only the lease is added")
 	}
-	require.Equal(t, status.Unreported, got.At(status.PaneRef{Server: c.server, ID: "missing", Generation: "birth"}, deadline))
-	require.Equal(t, status.Unknown, got.At(status.PaneRef{Server: c.server, ID: "working", Generation: "birth"}, deadline))
+	afterLease := time.Now().Add(2 * time.Hour)
+	require.Equal(t, status.Unreported, got.At(status.PaneRef{Server: c.server, ID: "missing", Generation: "birth"}, afterLease))
+	require.Equal(t, status.Unknown, got.At(status.PaneRef{Server: c.server, ID: "working", Generation: "birth"}, afterLease))
 }
 
 func TestShutdownCancelsReadsBeforeClosingSource(t *testing.T) {
